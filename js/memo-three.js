@@ -33,8 +33,10 @@
     const following = list.find(r => r.start > day);
     const anchor = previous ? M().shiftDay(previous.end, 1) : M().userDay();
     const offset = Math.floor((Date.parse(day) - Date.parse(anchor)) / 259200000) * 3;
-    const start = M().shiftDay(anchor, offset);
-    const normalEnd = M().shiftDay(start, 2);
+    const inferredStart = M().shiftDay(anchor, offset);
+    const today = M().userDay();
+    const start = inferredStart < today ? today : inferredStart;
+    const normalEnd = M().shiftDay(inferredStart, 2);
     const end = following && following.start <= normalEnd ? M().shiftDay(following.start, -1) : normalEnd;
     return { index: null, start, end };
   }
@@ -237,6 +239,15 @@
     } else if (index === 'auto') delete task.memoRoundAssignment;
     else task.memoRoundAssignment = { mode: 'manual', roundIndex: r?.index ?? null };
   }
+  function assignDayCore(ref, day, round = day ? ensureRound(day) : null) {
+    const task = find(ref.id);
+    if (!task || task.done) throw Error('请选择未完成的轮次任务');
+    const target = round?.index ?? null;
+    if (target !== nativeTarget(task)) assignCore(ref, target);
+    delete task.carriedFrom;
+    if (day) task.roundSelectedDay = day;
+    else delete task.roundSelectedDay;
+  }
   async function run(mutate, after) {
     try { if (await A.memoActions.commit(mutate)) { A.ui.closeModal(); after?.(); A.memoWorkspace.render(); } }
     catch (e) { const error = document.querySelector('#round-error'); if (error) error.textContent = e.message; else A.ui.toast(e.message);
@@ -276,5 +287,5 @@
   }
   function editor(ref, day) { return A.memoWorkspace.editor(ref, 'three', false, ref ? null : day); }
 
-  A.memoThree = { state, find, rounds, round, byIndex, current, nativeTarget, executable, targetOf, linkedNodes, pending, projection, items, needsSettlement, settleCore, migrateCore, closeCore, saveRoundCore, assignCore, rangeEditor, earlyEnd, plannedRound, calendarRounds, ensureRound, editor };
+  A.memoThree = { state, find, rounds, round, byIndex, current, nativeTarget, executable, targetOf, linkedNodes, pending, projection, items, needsSettlement, settleCore, migrateCore, closeCore, saveRoundCore, assignCore, assignDayCore, rangeEditor, earlyEnd, plannedRound, calendarRounds, ensureRound, editor };
 })();

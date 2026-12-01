@@ -2,6 +2,7 @@
 import { computed } from 'vue'
 import TaskColumn from './TaskColumn.vue'
 import OverviewTask from './OverviewTask.vue'
+import OverdueTasks from './OverdueTasks.vue'
 const props=defineProps<{day:string;revision:number}>()
 const A=()=>window.App
 const plan=computed(()=>{void props.revision;return A().memoThree.projection(props.day)})
@@ -20,7 +21,7 @@ const delayed=computed(()=>plan.value.rows.filter((row:any)=>!row.done&&row.dela
 const unfinished=computed(()=>plan.value.rows.filter((row:any)=>!row.done&&!row.delayed))
 const finished=computed(()=>plan.value.rows.filter((row:any)=>row.done))
 const sections=computed(()=>[
- { key:'delayed', label:'延期待办', rows:delayed.value },
+ { key:'delayed', label:'', rows:delayed.value },
  { key:'unfinished', label:'', rows:unfinished.value },
  { key:'finished', label:'已完成', rows:finished.value },
 ])
@@ -56,10 +57,11 @@ function open(row:any){
     <template v-if="selected">
       <div v-if="globals.length" class="three-deadlines"><small>本轮截止事项</small><button v-for="item in globals" :key="item.key" type="button" class="btn btn-small" @click="A().ms.openList(item.due)">{{item.due.slice(5)}} · {{item.title}}</button></div>
       <template v-for="section in sections" :key="section.key">
-        <component v-if="section.rows.length" :is="section.label?'details':'div'"
-          :key="selected.start+':'+section.key"
-          :class="section.key==='finished'?'mw-completed':section.key==='delayed'?'mw-late-section':undefined"
-          :open="section.key==='delayed'?true:undefined">
+        <component v-if="section.rows.length" :is="section.key==='delayed'?OverdueTasks:section.label?'details':'div'"
+          :key="(selected.index??selected.start)+':'+section.key"
+          :scope="section.key==='delayed'?'three:'+(selected.index??selected.start):undefined"
+          :count="section.key==='delayed'?section.rows.length:undefined"
+          :class="section.key==='finished'?'mw-completed':undefined">
           <summary v-if="section.label">{{section.label}}（{{section.rows.length}}）</summary>
           <div v-for="row in section.rows" :key="row.key" :class="{'round-entry':plan.historical}" :data-round-key="row.key">
             <template v-if="plan.historical">

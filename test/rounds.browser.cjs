@@ -235,6 +235,72 @@ const server=http.createServer((req,res)=>{
   await page.emulateMedia({reducedMotion:'reduce'});
   await requiredTask(5).click();await finishRequired();await celebration.waitFor({state:'visible'});
   assert.equal(await celebration.evaluate(el=>getComputedStyle(el).animationName),'none');
+  const carryPage=await browser.newPage({viewport:{width:390,height:844},timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
+  carryPage.on('pageerror',error=>errors.push(error.message));
+  await carryPage.clock.setFixedTime(new Date('2026-11-18T12:00:00+08:00'));
+  await carryPage.goto('http://127.0.0.1:'+server.address().port+'/#/tasks');
+  await carryPage.waitForFunction(()=>window.App?.app?.ready);
+  await carryPage.evaluate(async()=>{
+   await App.memoActions.commit(()=>{
+    App.store.data().memoThree={version:2,anchor:'2026-11-14',history:[],settledRound:0,
+     rounds:[{index:0,start:'2026-11-14',end:'2026-11-16'},{index:1,start:'2026-11-17',end:'2026-11-19'}],
+     tasks:['carry-first','carry-second'].map(id=>({id,text:id,points:2,estimatedMinutes:0,due:'',done:false,createdDay:'2026-11-14',originRound:0,roundIndex:0,roundSelectedDay:'2026-11-16'}))};
+   });
+   await App.memoActions.commit(()=>{});
+   App.memoWorkspace.render();
+  });
+  const carried=carryPage.locator('.three-day-column .mw-late-section');
+  const task=carryPage.getByRole('button',{name:/打开任务：carry-first/});
+  assert.equal(await carried.evaluate(el=>el.open),false);
+  await carried.locator('summary').click();
+  await task.click();
+  await carryPage.getByRole('button',{name:'编辑任务',exact:true}).click();
+  await carryPage.locator('#mw-note-edit').fill('改备注保留延期');
+  await carryPage.locator('.modal [data-act=save]').click();
+  await carryPage.locator('.modal').waitFor({state:'detached'});
+  assert.equal(await carried.evaluate(el=>el.open),true);
+  assert.equal(await carried.getByRole('button',{name:/打开任务：carry-first/}).count(),1);
+  await task.click();
+  await carryPage.locator('#ma-timer').click();
+  await carryPage.locator('.modal').waitFor({state:'detached'});
+  await task.click();
+  await carryPage.getByRole('button',{name:'调整安排',exact:true}).click();
+  await carryPage.locator('.modal [data-act=pick][data-list=three]').click();
+  await carryPage.locator('.task-action-modal [data-act=cancel]').click();
+  assert.match(await carried.locator('summary').innerText(),/（1）/);
+  assert.equal(await carried.evaluate(el=>el.open),true);
+  assert.equal(await task.getAttribute('data-carried'),'false');
+  assert.equal(await carryPage.evaluate(()=>App.memoSchedule.state().sessions.at(-1).status),'running');
+  await carryPage.reload();
+  await carryPage.waitForFunction(()=>window.App?.app?.ready);
+  assert.equal(await task.getAttribute('data-carried'),'false');
+  assert.deepEqual(await carryPage.evaluate(()=>{const s=App.memoSchedule.state().sessions.at(-1);return [s.status,s.chunks.length];}),['running',1]);
+  assert.equal(await carryPage.evaluate(()=>App.memoThree.projection('2026-11-16').rows.some(r=>r.id==='carry-first')),true);
+  if (await carried.evaluate(el=>el.open)) await carried.locator('summary').click();
+  await carryPage.evaluate(async()=>{
+   await App.memoActions.commit(()=>{
+    const ref={kind:'three',id:'carry-first',list:'three'};
+    App.memoSchedule.stopRef(ref);
+    const state=App.memoThree.state();
+    state.rounds.splice(1);
+    for (const task of state.tasks) {
+     task.roundIndex=null;
+     task.carriedFrom=0;
+    }
+   });
+   App.memoWorkspace.render();
+  });
+  await carryPage.locator('.round-pending summary').click();
+  await task.click();
+  await carryPage.getByRole('button',{name:'调整安排',exact:true}).click();
+  assert.match(await carryPage.locator('.mw-assign-choices + .hint').innerText(),/2026-11-18 — 2026-11-19/);
+  await carryPage.locator('.modal [data-act=pick][data-list=three]').click();
+  await carryPage.locator('#ma-day').waitFor({state:'detached'});
+  assert.equal(await task.getAttribute('data-carried'),'false');
+  assert.equal(await carried.locator('[data-round-key="three:carry-second"]').count(),1);
+  assert.equal(await carried.evaluate(el=>el.open),false);
+  assert.match(await carried.locator('summary').innerText(),/（1）/);
+  await carryPage.close();
   assert.deepEqual(errors,[]);console.log('Rounds, four-button layout, priority colors, and saved completion feedback passed');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1;});

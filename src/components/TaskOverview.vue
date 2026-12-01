@@ -2,6 +2,7 @@
 import { computed, ref, watch, nextTick } from 'vue'
 import TaskColumn from './TaskColumn.vue'
 import OverviewTask from './OverviewTask.vue'
+import OverdueTasks from './OverdueTasks.vue'
 import ThreeDayColumn from './ThreeDayColumn.vue'
 const props=defineProps<{day:string;revision:number}>()
 const A=()=>window.App
@@ -95,10 +96,9 @@ const columns=computed(()=>{void props.revision;return lists.filter(col=>col.key
         <div class="cal-col-head"><span><span aria-hidden="true">{{col.symbol}} </span>{{col.name}}</span><span class="mw-column-count">{{col.progress.label}}</span></div>
         <div class="mw-column-meter" role="img" :aria-label="col.full+'：'+col.progress.label+'，未完成延期'+col.progress.deferred+'项；'+col.progress.segments.map((s:any)=>s.label+s.count+'项').join('，')"><span v-for="seg in col.progress.segments" :key="seg.state" :class="'mw-column-'+seg.state" :data-progress-state="seg.state" :style="{width:seg.percent+'%'}" aria-hidden="true" /></div>
         <template v-for="section in ['late','normal']" :key="section">
-          <details v-if="section==='late' && col.late.length" class="mw-late-section" :open="expanded(foldedKey(day,col.key,'late'),true)" @toggle="remember(foldedKey(day,col.key,'late'),$event)">
-            <summary>延期待办（{{col.late.length}}）</summary>
+          <OverdueTasks v-if="section==='late' && col.late.length" :key="day+':'+col.key" :scope="day+':'+col.key" :count="col.late.length">
             <OverviewTask v-for="x in col.late" :key="JSON.stringify(x.ref)" :x="x" :category="col.key" />
-          </details>
+          </OverdueTasks>
           <template v-else-if="section==='normal'">
             <template v-if="col.key==='extra'">
               <details v-for="g in col.grouped" :key="g.id" class="task-family family-compact" :data-family="'overview:'+g.id" :data-family-id="g.id" :open="expanded('task-group:overview:'+g.id,true)" @toggle="remember('task-group:overview:'+g.id,$event)">

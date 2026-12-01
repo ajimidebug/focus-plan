@@ -2690,6 +2690,9 @@ body[data-theme="dark"] [data-bounty-tier="high"],body[data-theme="purple"] [dat
 #mw-live #mw-live-controls [data-schedule-command="pause"],#mw-live #mw-live-controls [data-schedule-command="start"]{
   color:#fff;background:var(--primary);border-color:var(--primary);font-weight:700;min-width:56px;
 }
+#mw-live #mw-live-controls [data-schedule-command="start"]{
+  color:var(--ink);background:color-mix(in srgb,var(--primary) 12%,var(--card));border-color:var(--primary);
+}
 #mw-live #mw-live-controls [data-schedule-command="end"]{
   color:var(--req);background:var(--card);border-color:var(--req);font-weight:650;
 }
@@ -2813,3 +2816,4 @@ body #mw-live:not(.float-fullscreen):not(.float-edge){grid-template-columns:minm
 .schedule-chart[data-range="24"] .schedule-hours>span{font-size:9px;line-height:10px}
 .schedule-chart[data-range="24"] .schedule-hours>span:nth-child(even){visibility:hidden}
 .schedule-chart[data-range="24"] .schedule-block{min-height:2px;overflow:hidden}
+.schedule-chart[data-range="overview"] .schedule-hours>span{font-size:9px;line-height:11px}

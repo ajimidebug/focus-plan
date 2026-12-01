@@ -78,7 +78,12 @@ const server=http.createServer((req,res)=>{
     const column=page.locator('[data-overview-list="required"]');
     const ids=await column.locator('[data-overview-ref]:not(.done)').evaluateAll(els=>els.map(el=>JSON.parse(el.dataset.overviewRef).id));
     assert.deepEqual(ids,['current-late','legacy-low','fresh-high','planned-fresh'],'legacy overdue is first in actual three-column DOM');
-    assert.equal(await column.locator('.mw-late-section').isVisible(),true);
+    const overdueSection=column.locator('.mw-late-section');
+    assert.equal(await overdueSection.isVisible(),true);
+    if (width===320) {
+     assert.equal(await overdueSection.evaluate(el=>el.open),false);
+     await overdueSection.locator('summary').click();
+    }
     const late=column.locator('[data-overview-ref]').filter({hasText:'旧版延期低优先级'}),fresh=column.locator('[data-overview-ref]').filter({hasText:'普通高优先级'});
     assert((await late.boundingBox()).y<(await fresh.boundingBox()).y,'legacy overdue is visibly above ordinary tasks');
     assert.equal(await column.locator('[data-carried="true"]').count(),3,'legacy done remains marked inside completed fold');
@@ -88,16 +93,37 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.locator('[data-overview-list="required"] [data-overview-ref]:not(.done)').first().getAttribute('data-carried'),'true');
   await page.evaluate(async()=>{
     App.store.getDay('2026-11-13').tasks.ideal.push({id:'ideal-late',text:'逾期理想',points:1});
+    App.store.getDay('2026-11-13').tasks.extra.push({id:'extra-late',text:'逾期拓展',points:1});
     App.store.getDay('2026-11-14').tasks.ideal.push({id:'ideal-fresh',text:'当日理想',points:5});
     await App.store.save();
   });
   await page.clock.setSystemTime(new Date('2026-11-14T04:00:01+08:00'));
   await page.evaluate(async()=>{
     await App.memoFlow.settle();
+    await App.memoActions.commit(()=>{
+     const day='2026-11-14';
+     const count=App.memoFinance.column(day,'ideal').deferred-App.memoFinance.column(day,'extra').deferred;
+     const tasks=App.store.getDay(day).tasks.extra;
+     const carry=tasks.find(t=>t.id==='extra-late');
+     for (let i=0;i<count;i++) tasks.push({...carry,id:'extra-match-'+i,text:'匹配延期数量 '+i});
+    });
     App.memoWorkspace.setDay('2026-11-14');
   });
   const ideal=page.locator('.framework-overview [data-overview-list="ideal"]');
-  const delayed=ideal.locator('.mw-late-section').getByRole('button',{name:/打开任务：逾期理想/});
+  const idealOverdue=ideal.locator('.mw-late-section');
+  assert.equal(await idealOverdue.evaluate(el=>el.open),false);
+  await idealOverdue.locator('summary').click();
+  const switcher=page.getByRole('group',{name:'第三栏'});
+  await switcher.getByRole('button',{name:'拓展',exact:true}).click();
+  const extraOverdue=page.locator('.framework-overview [data-overview-list="extra"] .mw-late-section');
+  assert.equal(await extraOverdue.locator('summary').innerText(),await idealOverdue.locator('summary').innerText());
+  await page.evaluate(()=>App.memoWorkspace.render());
+  assert.equal(await extraOverdue.evaluate(el=>el.open),false);
+  assert.equal(await idealOverdue.evaluate(el=>el.open),true);
+  await switcher.getByRole('button',{name:'三日',exact:true}).click();
+  await switcher.getByRole('button',{name:'拓展',exact:true}).click();
+  assert.equal(await extraOverdue.evaluate(el=>el.open),false);
+  const delayed=idealOverdue.getByRole('button',{name:/打开任务：逾期理想/});
   assert.equal(await delayed.getAttribute('data-carried'),'true');
   const freshIdeal=ideal.getByRole('button',{name:/打开任务：当日理想/});
   assert((await delayed.boundingBox()).y<(await freshIdeal.boundingBox()).y);

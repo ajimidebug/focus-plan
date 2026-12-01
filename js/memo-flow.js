@@ -52,8 +52,7 @@
       schedule.stopRef(ref);
     }
     if (entering && ref.kind === 'three') {
-      if (round.index !== rounds.nativeTarget(task)) rounds.assignCore(ref, round.index);
-      task.roundSelectedDay = day;
+      rounds.assignDayCore(ref, day, round);
       return ref;
     }
 

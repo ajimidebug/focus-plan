@@ -449,10 +449,10 @@
   function preserve(renderFn) {
     const root = $(pane === 'queue' ? 'mw-queue' : 'mw-today'), disclosures = new Set();
     const detailKey = el => el.dataset.foldKey||el.dataset.family||(el.closest('[data-ref]')?.dataset.ref || root?.id) + ':' + (el.classList.contains('mw-completed') ? el.closest('.mw-group')?.querySelector('h2')?.textContent.replace(/ · 待做.*/, '') : el.querySelector('summary')?.textContent);
-    root?.querySelectorAll('details[open]').forEach(el => disclosures.add(detailKey(el)));
+    root?.querySelectorAll('details[open]:not([data-managed-overdue-fold])').forEach(el => disclosures.add(detailKey(el)));
     const anchor = [...(root?.querySelectorAll('[data-mw-card],.mw-history-row[data-ref]') || [])].find(el => el.getBoundingClientRect().bottom > 0), ref = anchor?.dataset.ref, offset = anchor?.getBoundingClientRect().top;
     renderFn();
-    root?.querySelectorAll('details').forEach(el => { if (disclosures.has(detailKey(el))) el.open = true; });
+    root?.querySelectorAll('details:not([data-managed-overdue-fold])').forEach(el => { if (disclosures.has(detailKey(el))) el.open = true; });
     if (ref && document.body.dataset.view === 'tasks' && pane !== 'timeline') requestAnimationFrame(() => { const next = [...root.querySelectorAll('[data-mw-card],.mw-history-row[data-ref]')].find(el => el.dataset.ref === ref); if (next) window.scrollBy(0, next.getBoundingClientRect().top - offset); });
   }
   function renderReviews() { $('mw-reviews').innerHTML = (A.memoReview?.summary(M().userDay())||'') + (A.memoReview?.registry()||'') + (A.memoRecurrence?.registry()||''); }
@@ -513,6 +513,7 @@
       '<button class="btn" data-act="cancel">取消</button>' + (existing ? '<button class="btn btn-danger" data-act="delete">' + (kind === 'project' || kind === 'daily' ? '停用' : '删除') + '</button>' + (kind === 'task' && ref.list === 'extra' && !reviewLink ? '<button class="btn" data-act="convert">转为每日推进</button>' : '') : '') + '<button class="btn mw-save-start" data-act="save-start">保存并立即开始</button><button class="btn btn-primary" data-act="save">保存</button>', { lock: true, cancelOnBackdrop: true });
 
     m.classList.add('mw-task-editor');
+    let initialRoundDay;
     if (isThree && existing) {
       const field = document.createElement('label');
       field.textContent = '所属轮次日期（留空则待安排）';
@@ -522,6 +523,7 @@
       const round = A.memoThree.byIndex(A.memoThree.nativeTarget(existing));
       const previousDay = existing.roundSelectedDay;
       date.value = round && previousDay >= round.start && previousDay <= round.end ? previousDay : round?.start || '';
+      initialRoundDay = date.value;
       date.disabled = !!existing.done;
       field.append(date);
       m.querySelector('#mw-title').parentElement.after(field);
@@ -638,12 +640,9 @@
           else if(selectedList==='three'){const round=A.memoThree.ensureRound(day);Object.assign(t,{createdDay:M().userDay(),originRound:round.index,roundIndex:round.index,roundSelectedDay:day,done:false});A.memoThree.state().tasks.push(t);targetRef={kind:'three',id:t.id,list:'three'};}
           else { S().getDay(day).tasks[selectedList].push(t); targetRef = { kind: 'task', id: t.id, list: selectedList, day }; }
         }
-        if(kind==='three' && existing && !t.done){
+        if (kind === 'three' && existing && !t.done) {
           const value = q('#mw-three-round').value;
-          const target = value ? A.memoThree.ensureRound(value) : null;
-          if(value&&(!target||target.closedAt||target.end<M().userDay()))throw Error('请选择开放的轮次');
-          if((target?.index??null)!==A.memoThree.nativeTarget(t))A.memoThree.assignCore(targetRef,target?.index??null);
-          if(value)t.roundSelectedDay=value;
+          if (value !== initialRoundDay) A.memoThree.assignDayCore(targetRef, value);
         }
         if (q('#mw-round-auto')?.checked) A.memoThree.assignCore(targetRef, 'auto');
         t.estimatedMinutes = Math.min(1440, Math.max(0, Number(q('#mw-estimate').value) || 0)); t.dateBasis = 'user';
@@ -736,7 +735,8 @@
     A.ui.dateContext(m,{getDay:()=>date.value,label:'安排到',sourceDay:ref.day||t.assignment?.day,choiceSelector:'[data-act=pick]'});
     async function save(b,target,list){if(A.memoActions.busy()&&!b.dataset.retry)return;const buttons=m.querySelectorAll('[data-act="pick"],[data-act="queue"]');buttons.forEach(x=>x.disabled=true);try{if(await A.memoActions.commit(()=>{
       const toRound = list === 'three' ? A.memoThree.plannedRound(date.value) : null;
-      const willMove = target === 'queue' || (toRound?.start || date.value) !== (ref.day || t.assignment?.day || M().userDay());
+      const sameNativeRound = ref.kind === 'three' && toRound?.index != null && toRound.index === A.memoThree.nativeTarget(t);
+      const willMove = target === 'queue' || (!sameNativeRound && (toRound?.start || date.value) !== (ref.day || t.assignment?.day || M().userDay()));
       const session = A.memoSchedule.timing(ref).session;
       if (willMove && session?.status === 'running') {
         if ((toRound?.start || date.value) > M().userDay() || target === 'queue') A.memoSchedule.stopRef(ref);

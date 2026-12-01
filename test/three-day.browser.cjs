@@ -124,22 +124,50 @@ const server=http.createServer((req,res)=>{
   await page.getByRole('button',{name:'确认取消',exact:true}).click();
   await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await required.getByRole('button',{name:/打开任务：跨栏验证/}).count(),1);
-  await page.evaluate(()=>App.app.switchView('timeline'));
-  assert.equal(await page.locator('#schedule-range').inputValue(),'24');
+  await page.evaluate(async()=>{
+   const day=App.memoCore.userDay(),tomorrow=App.memoCore.shiftDay(day,1);
+   const at=(date,clock)=>Date.parse(date+'T'+clock+':00+08:00');
+   const ref={kind:'task',list:'required',day,id:'round-trip-ui'};
+   await App.memoActions.commit(()=>{
+    const sessions=App.memoSchedule.state().sessions;
+    for (const [id,title,from,to] of [
+      ['six','六点开始',at(day,'06:00'),at(day,'06:30')],
+      ['midnight','跨零点',at(day,'23:50'),at(tomorrow,'00:20')],
+      ['one','跨一点',at(tomorrow,'00:50'),at(tomorrow,'01:10')],
+      ['two','凌晨两点',at(tomorrow,'02:00'),at(tomorrow,'02:20')]
+    ]) sessions.push({id,itemId:null,ref,title,status:'ended',chunks:[{start:from,end:to}]});
+   });
+   App.app.switchView('timeline');
+   App.memoSchedule.open({day,workspace:true});
+  });
+  const rangeControl=page.locator('#schedule-range');
+  const hours=page.locator('.schedule-hours>span');
+  const crossOne=page.locator('.schedule-chart [data-card="s-one"]');
+  assert.equal(await rangeControl.inputValue(),'overview');
+  assert.equal(await hours.first().textContent(),'06:00');
+  assert.equal(await hours.last().textContent(),'次日01:00');
+  assert.equal(await page.locator('.schedule-chart [data-card="s-six"]').evaluate(el=>el.style.top),'0px');
+  assert.equal(await page.locator('.schedule-chart [data-card="s-midnight"]').evaluate(el=>el.style.height),'15px');
+  assert.equal(await crossOne.evaluate(el=>el.style.height),'5px');
+  assert.match(await crossOne.getAttribute('aria-label'),/00:50—01:10/);
+  assert.equal(await page.locator('.schedule-chart [data-card="s-two"]').count(),0);
+  assert.equal(await page.locator('#schedule-card-s-two').count(),1);
+  await rangeControl.selectOption('24');
+  assert.equal(await hours.first().textContent(),'04:00');
+  assert.equal(await hours.last().textContent(),'次日04:00');
+  assert.equal(await page.locator('.schedule-chart [data-card="s-two"]').count(),1);
+  await rangeControl.selectOption('overview');
   const controls=await page.evaluate(()=>({chart:document.querySelector('.schedule-chart').getBoundingClientRect().bottom,controls:document.querySelector('.schedule-display-controls').getBoundingClientRect().top}));
   assert(controls.controls>=controls.chart);
   await page.locator('#schedule-range').selectOption('4');await page.evaluate(()=>App.memoSchedule.tick());assert.equal(await page.locator('#schedule-range').inputValue(),'4');
-  await page.evaluate(()=>{App.app.switchView('tasks');App.app.switchView('timeline');});assert.equal(await page.locator('#schedule-range').inputValue(),'24');
+  await page.evaluate(()=>{App.app.switchView('tasks');App.app.switchView('timeline');});assert.equal(await page.locator('#schedule-range').inputValue(),'overview');
   for(const width of [320,390,430,1280]){
    await page.setViewportSize({width,height:844});await page.evaluate(()=>App.memoSchedule.render());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   // Resizing redraws the chart. Measure the current rendered axis and chart in one frame.
-   await page.waitForFunction(()=>{
-    const axis=document.querySelector('.schedule-axis'),chart=document.querySelector('.schedule-chart'),nav=document.querySelector('.app-bottom-nav');
-    if(!axis||!chart||!nav)return false;
-    const height=axis.getBoundingClientRect().height;
-    return height>0&&height<700&&chart.getBoundingClientRect().bottom<=nav.getBoundingClientRect().top+2;
-   },null,{timeout:5000});
+   assert.equal(await page.locator('.schedule-axis').evaluate(el=>parseFloat(el.style.height)),570);
+   await rangeControl.evaluate(el=>el.scrollIntoView({block:'center'}));
+   assert(await rangeControl.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.app-bottom-nav').getBoundingClientRect().top));
+   assert(await hours.last().evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.app-bottom-nav').getBoundingClientRect().top));
    await page.locator('.schedule-chart').screenshot({path:'test-results/17512-timeline-'+width+'.png',animations:'disabled'});
   }
   fs.mkdirSync('test-results',{recursive:true});await page.screenshot({path:'test-results/17512-timeline.png',fullPage:true,animations:'disabled'});

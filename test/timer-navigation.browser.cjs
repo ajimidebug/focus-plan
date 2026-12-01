@@ -39,11 +39,17 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
   const original=await page.evaluate(()=>App.memoSchedule.state().sessions.find(s=>s.status==='running').id);
   await page.clock.runFor(1000);
+  const floatTitle=page.locator('#mw-live .float-name');
+  const runningColor=await page.locator('#mw-live-controls [data-schedule-command=pause]').evaluate(el=>getComputedStyle(el).backgroundColor);
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.float-management-modal').waitFor({state:'visible'});
   await page.locator('.float-management-modal [data-schedule-command=pause]').click();
   await page.waitForFunction(()=>!document.querySelector('.modal')&&document.querySelector('#mw-live')?.dataset.status==='paused');
-  await page.locator('#mw-live-controls [data-schedule-command=start]').click();
+  const continueButton=page.locator('#mw-live-controls [data-schedule-command=start]');
+  assert.equal(await floatTitle.textContent(),'第一项');
+  assert.match(await continueButton.getAttribute('aria-label'),/^继续/);
+  assert.notEqual(await continueButton.evaluate(el=>getComputedStyle(el).backgroundColor),runningColor);
+  await continueButton.click();
   await page.waitForFunction(()=>document.querySelector('#mw-live')?.dataset.status==='running');
   await page.locator('#mw-live [data-float-mode=full]').click();
   assert.equal(await page.locator('#mw-live.float-fullscreen').count(),1);

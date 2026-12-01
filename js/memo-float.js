@@ -83,7 +83,7 @@ function update(session, paused = []) {
  const nowDay = A.memoCore.userDay(), daily = ['checkin', 'daily', 'project'].includes(ref.kind);
  const control = root.querySelector('#mw-live-controls [data-schedule-command]');
  if (control) control.setAttribute('aria-label', (session.status==='waiting'?'开始：':session.status==='running'?'暂停：':'继续：') + title);
- toggle.querySelector('.float-name').textContent = (session.status==='waiting'?'待开始 · ':session.status==='running'?'':'已暂停 · ') + title;
+ toggle.querySelector('.float-name').textContent = (session.status==='waiting'?'待开始 · ':'') + title;
  const projection = A.memoSchedule.meterTiming(ref, session.status==='waiting'?null:session);
  root.querySelector('.float-current').textContent = (daily ? '今日累计 ' : '累计 ') + clock(projection.totalMs);
  root.querySelector('.float-clock').textContent = '本次 ' + clock(projection.currentMs);
