@@ -20,6 +20,7 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
    }
    check(grays.every(x=>x==='rgb(217, 221, 225)'),'same light gray in all categories '+width+' '+theme);
   }
+  await page.locator('#mw-today [data-overview-list=ideal] .mw-late-section summary').click();
   await page.locator('#mw-today [data-overview-ref]').filter({hasText:'ideal延期未完成'}).click();
   const geometry=()=>page.locator('.task-action-modal').evaluate(e=>{const primary=[...e.querySelector('.ma-primary').children].filter(x=>!x.hidden),secondary=[...e.querySelector('.ma-secondary').children];return {primary:primary.map(x=>({top:x.getBoundingClientRect().top,bottom:x.getBoundingClientRect().bottom,height:x.getBoundingClientRect().height,text:x.textContent})),secondary:secondary.map(x=>({top:x.getBoundingClientRect().top,height:x.getBoundingClientRect().height,text:x.textContent})),cancelColor:getComputedStyle(e.querySelector('[data-act="cancel"]')).borderTopColor,req:getComputedStyle(e).getPropertyValue('--req').trim(),bodyWidth:e.querySelector('.modal-body').scrollWidth,clientWidth:e.querySelector('.modal-body').clientWidth};});
   // Keep Date deterministic while real timers, animations and viewport events continue.
