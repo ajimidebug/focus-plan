@@ -163,9 +163,11 @@
   const stamp = value => value == null ? null : JSON.stringify([value.version, Number(value._storageRevision) || 0, value._storageCommit || null]);
   let pending = Promise.resolve(true);
   let recovery = {};
+  const mirrorWarning = '已保存到此浏览器，备用副本未更新';
   let state = { phase: 'loading', message: '正在读取记录', readOnly: false };
   function report(phase, message) {
-    state = { phase: phase, message: message || '', readOnly: blocked };
+    const mirrorUnavailable = message === mirrorWarning || phase === 'saving' && !!state.mirrorUnavailable;
+    state = { phase, message: mirrorUnavailable ? mirrorWarning : message || '', readOnly: blocked, mirrorUnavailable };
     if (window.dispatchEvent && window.CustomEvent) window.dispatchEvent(new CustomEvent('focus-storage', { detail: state }));
   }
   function stop(message) {
@@ -458,7 +460,7 @@
         if (stamp(latest) !== localStamp) return stop('保存期间其他页面改变了记录，请先导出本页及原始记录后排查。');
         localStorage.setItem(KEY, JSON.stringify(snapshot)); localStamp = stamp(snapshot); localOK = true;
       } catch (error) { /* IndexedDB commit has succeeded; local mirror may be full. */ }
-      if (epoch === saveEpoch && !blocked) report(localOK ? 'saved' : 'warning', localOK ? '已保存到手机' : '已保存到数据库，本机镜像不可用；建议下载备份');
+      if (epoch === saveEpoch && !blocked) report(localOK ? 'saved' : 'warning', localOK ? '已保存到手机' : mirrorWarning);
       return !blocked;
     }).catch(function () { report('error', '保存失败，请下载本页完整备份，暂勿刷新'); return false; });
     return pending;
