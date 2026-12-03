@@ -16,6 +16,18 @@ test('simultaneous database-only commits accept exactly one writer',async()=>{
   const results=await Promise.all([a.S.save(),b.S.save()]);assert.equal(results.filter(Boolean).length,1);
   const c=browser({shared:a});await c.S.load();assert.equal(c.S.data().queue.length,1);
 });
+test('the degraded mirror status stays visible while retrying and yields to a primary write error',async()=>{
+  const a=browser();await a.S.load();a.options.localFails=true;
+  assert(await a.S.save());
+  const warning='已保存到此浏览器，备用副本未更新';
+  assert.equal(a.S.status().message,warning);
+  a.options.idbFails=true;
+  const pending=a.S.save();
+  assert.equal(a.S.status().phase,'saving');assert.equal(a.S.status().message,warning);
+  assert.equal(await pending,false);assert.equal(a.S.status().phase,'error');assert.equal(a.S.status().mirrorUnavailable,false);
+  a.options.localFails=a.options.idbFails=false;
+  assert(await a.S.save());assert.equal(a.S.status().phase,'saved');
+});
 test('same-tab queued snapshots preserve the last operation after reload',async()=>{
   const a=browser();await a.S.load();a.options.localFails=true;
   const pending=[];for(let i=0;i<8;i++){a.S.data().queue.push({id:String(i)});pending.push(a.S.save());}

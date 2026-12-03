@@ -15,6 +15,7 @@ function navigate(view:string) {
   if(!screen.ready)return
   screen.more=false
   if(screen.view==='tasks'&&view==='tasks'){window.App.memoWorkspace.returnToday();return}
+  if(view==='memo')void window.App.memo.returnToday()
   if(route.params.page!==view)void router.push('/'+view)
   else window.App.app.switchView(view)
 }

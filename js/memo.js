@@ -81,7 +81,8 @@
     const st = S().status();
     if (st.readOnly) return state('记录保护中，请复制全文', true);
     if (saving) return state('正在保存…');
-    state(st.phase === 'saved' ? '已保存到手机' : st.message, st.phase === 'error');
+    if (st.phase === 'saving') return state('正在保存…');
+    state(st.phase === 'saved' || st.mirrorUnavailable ? '已保存到手机' : st.message, st.phase === 'error');
   }
   // 每次输入立即交给主存储同步落本地、异步镜像；同一笔数据进入原有完整备份。
   let pendingLegacyBlocks = null;
@@ -114,7 +115,7 @@
       const blocks=segments(n);
       const visible=App.memoActions?.visibleBlocks(blocks)||blocks;
       pendingLegacyBlocks=visible.length!==blocks.length||visible.some((block,index)=>block!==blocks[index])?blocks:null;
-      App.memoEditor.show(visible, S().status().readOnly);
+      App.memoEditor.show(visible, S().status().readOnly, copyCheckpoint(visible, n));
       $('memo-heading').textContent = key === userDay() ? '今天的笔记' : key + ' 的笔记';
       $('memo-day-hint').textContent = '北京时间 · ' + key + ' 04:00 至 ' + shiftDay(key, 1) + ' 03:59';
       $('memo-editor').dataset.day = key;
@@ -124,6 +125,11 @@
   async function openDay(key) {
     if (!await flush()) { state('当前内容尚未安全保存，请先复制全文，暂不切换日期', true); $('memo-date').value = selected; return false; }
     show(key); return true;
+  }
+  async function returnToday() {
+    const today = userDay();
+    if (selected !== today) await openDay(today);
+    App.memoEditor.enterAtEnd();
   }
   let insertingTime = false;
   async function insertTime() {
@@ -210,17 +216,38 @@
   }
   const copyPrompt='请逐项回应我提出的问题、疑虑和请求。先给结论，再说明每项的理由。涉及行动时给出具体下一步。信息不足时，请指出缺哪条信息。';
   function withCopyPrompt(text){return text.startsWith(copyPrompt+'\n\n')?text:copyPrompt+'\n\n'+text;}
-  let copying = false;
+  let copying = false, copyToSave = null, previousCopies = null;
+  function copyCheckpoint(blocks, note) {
+    const copy = (previousCopies ?? S().data().memoFlow?.copies)?.[selected];
+    if (typeof copy?.text !== 'string' || !Number.isFinite(Date.parse(copy.at))) return { text: '', label: '这一天尚未复制' };
+    // Some older generated passages are hidden in the editor but retained in the source note.
+    const text = copy.text === note?.text && blocks ? App.memoEditor.textOf(blocks) : copy.text;
+    return { text, label: '上次复制到这里 · ' + naturalDay(copy.at) + ' ' + clock(copy.at) };
+  }
   function copyStatus() {
     const el = $('memo-copy-status'); if (!el) return;
-    const last = S().data().memoFlow?.lastCopy; el.textContent = last ? '上次完整复制：' + naturalDay(last.at) + ' ' + clock(last.at) + ' · 复制不代表已发送' : '完整复制会补带遗漏内容；选区复制不更新记录';
+    const last = S().data().memoFlow?.lastCopy;
+    $('memo-copy-retry').hidden = !copyToSave;
+    el.textContent = copyToSave ? '文字已复制，复制位置尚未保存' : last ? '上次完整复制：' + naturalDay(last.at) + ' ' + clock(last.at) + ' · 复制不代表已发送' : '完整复制会补带遗漏内容；选区复制不更新记录';
   }
   async function markCopied(quote) {
-    try { if (await App.memoActions.commit(() => App.memoFlow.markCopyCore(quote))) copyStatus(); }
-    catch(e) { const el=$('memo-copy-status'); el.textContent='文字已复制，但复制记录尚未保存；点此重试'; el.onclick=async()=>{try{if(await App.memoActions.commit(()=>{})){el.onclick=null;copyStatus();}}catch(err){App.ui.toast(err.message);}}; App.ui.toast(e.message); }
+    copyToSave = quote;
+    try {
+      const saved = await App.memoActions.commit(() => {
+        const flow = S().data().memoFlow;
+        if (flow?.lastCopy?.id === quote.id) return;
+        previousCopies = { ...flow?.copies };
+        App.memoFlow.markCopyCore(quote);
+      });
+      if (!saved || S().data().memoFlow?.lastCopy?.id !== quote.id) throw new Error('文字已复制，请重试保存复制位置');
+      previousCopies = null; copyToSave = null;
+      App.memoEditor.setCopyMark(copyCheckpoint(App.memoEditor.read(), read(selected)));
+    } catch (e) { App.ui.toast(e.message); }
+    finally { copyStatus(); }
   }
   async function copyFull() {
     if(copying)return;
+    if(copyToSave){ App.ui.toast('请先重试保存上次复制位置'); return; }
     copying=true;
     try {
       const day=selected, fallback=currentText();
@@ -310,6 +337,12 @@
     $('memo-copy-export').onclick=()=>App.app.switchView('memo-history');
     const paper=$('memo-editor').parentElement; paper.querySelectorAll('.memo-help').forEach(el=>paper.before(el));
     $('memo-copy-full').onclick = copyFull;
+    $('memo-copy-retry').onclick = async e => {
+      const button = e.currentTarget;
+      if (!copyToSave) return;
+      button.disabled = true;
+      try { await markCopied(copyToSave); } finally { button.disabled = false; }
+    };
     $('memo-copy-again').onclick = () => { const last=S().data().memoFlow?.lastCopy; last ? copyText(withCopyPrompt(last.text)) : App.ui.toast('还没有完整复制记录'); };
     initCopyMenu();
     copyStatus();
@@ -321,7 +354,7 @@
     window.addEventListener('focus-storage', () => { statusText(); if (S().status().readOnly) $('memo-editor').contentEditable = 'false'; });
     show(selected);
   }
-  App.memo = { init, show, history, flush, busy, copyCurrent, copyFull, selected: () => selected };
+  App.memo = { init, show, history, flush, busy, copyCurrent, copyFull, returnToday, selected: () => selected };
   App.memoCore = { naturalDay, userDay, clock, shiftDay, validDate, read, write, entries, exportText, segments, exportBlocks };
 })();
 

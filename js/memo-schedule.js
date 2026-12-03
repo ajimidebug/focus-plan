@@ -560,14 +560,30 @@
         const limit = root.clientWidth < 900 ? 1 : 2;
         const isExecution=!marker&&list===actual;
         const layout=isExecution?columns(list.map(e=>({...e}))):denseLayout(list, (marker ? 44 : 50) / f.scale, marker ? 1 : limit, marker);
+        // Text may extend past a short box into the free space before the next label.
+        const labelRoom = new Map();
+        if (isExecution) {
+          const next = new Map();
+          for (const e of layout.slice().reverse()) {
+            const column = e.column + '/' + e.columns;
+            const room = ((next.get(column) ?? f.to) - e.start) * f.scale;
+            labelRoom.set(e.id, Math.max(0, Math.min(26, room)));
+            next.set(column, e.start);
+          }
+        }
         return layout.map(e => {
           const group = e.members ? densityGroups.push(e.members) - 1 : null;
           const liveStart = e.members?.some(member => member.live != null) ? f.dayMs + e.start * 60000 : e.live;
           const height = Math.max(2, (e.realEnd - e.start) * f.scale), short = height < 44 || e.type === 'point';
           const kind = marker ? '完成' : e.planned ? '预计' : e.legacy ? (e.aggregate ? '汇总' : '旧记录') : '计时';
           const stamp = time(e.originalStart), displayTitle = e.members ? e.members.length + (marker ? '次完成' : '条记录') : e.title;
-          const label = kind + ' · ' + stamp + (marker || e.type === 'point' ? '' : '—' + time(e.originalEnd));
-          return '<button type="button" class="schedule-block ' + (isExecution?'schedule-execution ':'') + (marker ? 'completion-marker ' : e.legacy ? 'schedule-legacy ' : 'schedule-new ') + (e.planned ? 'schedule-is-plan ' : '') + (e.aggregate ? 'schedule-aggregate ' : '') + (e.members ? 'schedule-density-group ' : '') + (e.type === 'point' ? 'schedule-point ' : '') + (short ? 'schedule-short ' : '') + (liveStart != null ? 'schedule-running ' : '') + '" style="top:' + ((e.start-f.from)*f.scale) + 'px;height:' + (marker ? 42 : height) + 'px;left:' + (e.column*100/e.columns) + '%;width:calc(' + (100/e.columns) + '% - 3px)" data-task-token="'+esc(e.taskToken||'')+'" data-sc="' + (group === null ? 'card' : 'density-group') + '" data-density="' + group + '" data-card="' + esc(e.card) + '" title="' + esc(label + ' · ' + displayTitle + (e.members ? '；展开查看每条起止时间' : '')) + '" aria-label="查看：' + esc(label + ' · ' + displayTitle + (e.members ? '；展开查看每条起止时间' : '')) + '"' + (liveStart != null ? ' data-live-start="' + liveStart + '"' : '') + '><small>' + esc(marker ? stamp : liveStart != null ? '执行中 · '+stamp : e.members ? '展开查看' : isExecution?stamp+'—'+time(e.originalEnd):kind) + '</small><span>' + esc((e.part?'第'+e.part+'段 · ':'')+displayTitle) + '</span></button>';
+          const timeRange = stamp + (marker || e.type === 'point' ? '' : '–' + time(e.originalEnd));
+          const description = kind + ' · ' + timeRange + ' · ' + displayTitle + (e.members ? '；展开查看每条起止时间' : '');
+          const timeLabel = liveStart != null ? stamp + ' 进行中' : e.members && !marker ? '展开查看' : timeRange;
+          const text = '<small>' + esc(timeLabel) + '</small><span>' + esc((e.part ? '第' + e.part + '段 · ' : '') + displayTitle) + '</span>';
+          const content = marker ? text : '<i class="schedule-time-box" aria-hidden="true"></i><span class="schedule-time-label">' + text + '</span>';
+          const labelStyle = isExecution ? ';--time-label-height:' + labelRoom.get(e.id) + 'px' : '';
+          return '<button type="button" class="schedule-block ' + (isExecution?'schedule-execution ':'') + (marker ? 'completion-marker ' : e.legacy ? 'schedule-legacy ' : 'schedule-new ') + (e.planned ? 'schedule-is-plan ' : '') + (e.aggregate ? 'schedule-aggregate ' : '') + (e.members ? 'schedule-density-group ' : '') + (e.type === 'point' ? 'schedule-point ' : '') + (short ? 'schedule-short ' : '') + (liveStart != null ? 'schedule-running ' : '') + '" style="top:' + ((e.start-f.from)*f.scale) + 'px;height:' + (marker ? 42 : height) + 'px;left:' + (e.column*100/e.columns) + '%;width:calc(' + (100/e.columns) + '% - 3px)' + labelStyle + '" data-task-token="'+esc(e.taskToken||'')+'" data-sc="' + (group === null ? 'card' : 'density-group') + '" data-density="' + group + '" data-card="' + esc(e.card) + '" title="' + esc(description) + '" aria-label="查看：' + esc(description) + '"' + (liveStart != null ? ' data-live-start="' + liveStart + '"' : '') + '>' + content + '</button>';
         }).join('');
       }
       const chart = '<div class="schedule-chart" data-mode="' + view + '" data-range="' + (f.to - f.from === 1440 ? 24 : rangeHours) + '" style="--schedule-hour:' + (60*f.scale) + 'px"><div class="schedule-legend"><span class="schedule-time-heading">时间</span><strong class="schedule-plan-heading">预计</strong><strong class="schedule-actual-heading">计时</strong><strong class="schedule-completion-heading">完成</strong></div><div class="schedule-axis" style="height:' + (f.to - f.from) * f.scale + 'px"><div class="schedule-hours">' + Array.from({ length: Math.floor((f.to - f.from) / 60) + 1 }, (_, i) => { const minute = f.from + i * 60; return '<span style="top:' + i * 60 * f.scale + 'px">' + ((S().data().memoFlow && minute >= 1200 ? '次日' : '') + S().hhmmOf((minute + (S().data().memoFlow ? 240 : 0)) % 1440)) + '</span>'; }).join('') + '</div><div class="schedule-lane schedule-plan-lane" aria-label="预计安排">' + blocks(planned) + '</div><div class="schedule-lane schedule-actual-lane" aria-label="实际计时与来源记录">' + blocks(actual) + '</div><div class="schedule-lane schedule-completion-lane" aria-label="完成时刻">' + blocks(completed, true) + '</div><div id="schedule-now"></div></div></div>';

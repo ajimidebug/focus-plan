@@ -433,6 +433,7 @@
     document.querySelectorAll('.nav-btn').forEach(function (b) {
       b.onclick = function () {
         if(window.__MEMO_MODE&&b.dataset.view==='tasks'&&currentView==='tasks'&&b.closest('#mobile-nav')){App.memoWorkspace?.returnToday();return;}
+        if(window.__MEMO_MODE&&b.dataset.view==='memo'&&b.closest('#mobile-nav'))App.memo?.returnToday();
         switchView(b.dataset.view);
       };
     });

@@ -265,7 +265,10 @@
       else if (old && rendered.startsWith(old.rendered) && old.rendered) lines.push('===== 用户日 ' + k + ' · 上次复制后的补记 =====\n' + rendered.slice(old.rendered.length));
       else lines.push('===== 用户日 ' + k + (old ? ' · 修订后的全文（替换此前版本）' : ' · 此前未复制') + ' =====\n' + M().exportText([k]));
     });
-    if (!snapshots[day]) lines.push(M().exportText([day]));
+    if (!snapshots[day]) {
+      snapshots[day] = { text: '', rendered: '', revision: 0 };
+      lines.push(M().exportText([day]));
+    }
     return { id: S().uid(), day, text: lines.join('\n\n'), snapshots, carryDay, baseline, at: new Date().toISOString() };
     } finally { f.copies = prior; }
   }

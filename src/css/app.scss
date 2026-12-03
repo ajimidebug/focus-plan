@@ -27,6 +27,7 @@ body[data-view='tasks'] .shell-stats { display:none!important; }
 .app-loading { padding:50px 16px; text-align:center; }
 .boot-error { padding:24px; color:#991b1b; }
 .legacy-host #app-header,.legacy-host #mobile-nav,.legacy-host #mn-sheet { display:none!important; }
+.legacy-host #storage-status { display:none; }
 .legacy-host main { max-width:1160px!important; padding:14px 16px 24px!important; margin:auto!important; min-width:0; }
 .legacy-host #flow-save-error { max-width:1128px; margin:8px auto; }
 .legacy-host footer { text-align:center; color:var(--muted); font-size:11px; margin:12px 0 28px; }

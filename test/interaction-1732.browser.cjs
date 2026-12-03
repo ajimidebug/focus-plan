@@ -35,6 +35,16 @@ async function run(){
    });
    const editor=page.locator('#memo-editor');
    await page.waitForFunction(()=>{const e=document.querySelector('#memo-editor');return e.scrollHeight-e.clientHeight-e.scrollTop<2;});
+   const toolbarInView = () => {
+    const buttons = document.querySelector('.memo-toolbar').getBoundingClientRect();
+    const nav = document.querySelector('.app-bottom-nav').getBoundingClientRect();
+    return buttons.top >= 0 && buttons.bottom <= nav.top;
+   };
+   await page.waitForFunction(toolbarInView);
+   await page.evaluate(()=>{window.scrollTo(0,0);document.querySelector('#memo-editor').scrollTop=0;});
+   await page.locator('.app-bottom-nav .bottom-nav-item').filter({hasText:'笔记'}).click();
+   await page.waitForFunction(toolbarInView);
+   await page.waitForFunction(()=>{const e=document.querySelector('#memo-editor');return e.scrollHeight-e.clientHeight-e.scrollTop<2;});
    check(await page.evaluate(()=>document.activeElement?.id!=='memo-editor'),'opening memo does not summon keyboard '+width);
    await editor.click({position:{x:20,y:25}});
    check(await page.evaluate(()=>{const s=App.memoEditor.selection(),n=App.memoEditor.text().length;return s&&s.end<n;}),'first click on visible text retains its caret instead of forcing document end '+width);
@@ -69,7 +79,44 @@ async function run(){
    check((await page.evaluate(()=>window.__toolbarCopy)).includes(beforeStamp),'full copy menu retains complete memo content '+width);
    check(await page.locator('.memo-popup-layer').isHidden(),'copy closes popup '+width);
    await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.status().phase==='saved');
+   await page.waitForFunction(()=>Number(document.querySelector('.memo-copy-line').dataset.copyOffset)===App.memoEditor.text().length);
    if(width===390){
+    const yesterday=await page.evaluate(day=>{
+     const old=App.memoCore.shiftDay(day,-1);
+     App.memoCore.write(old,'昨早正文');App.memo.show(old);
+     return old;
+    },day);
+    const offset=()=>page.locator('.memo-copy-line').getAttribute('data-copy-offset');
+    const fullCopy=async()=>{
+     await page.locator('#memo-copy-menu>summary').click();
+     await page.locator('#memo-copy-full').click();
+    };
+    await fullCopy();
+    await page.waitForFunction(()=>document.querySelector('.memo-copy-line').dataset.copyOffset==='4');
+    await page.evaluate(async()=>{App.memoEditor.select(4);App.memoEditor.insert('\n隔日补记');await App.memo.flush();});
+    check(await offset()==='4','writing leaves the previous copy line in place');
+    await page.locator('.app-bottom-nav .bottom-nav-item').filter({hasText:'笔记'}).click();
+    await page.waitForFunction(day=>App.memo.selected()===day,day);
+    await page.waitForFunction(toolbarInView);
+    await fullCopy();
+    await page.waitForFunction(()=>window.__toolbarCopy?.includes('隔日补记')&&!App.memoActions.busy());
+    await page.evaluate(old=>App.memo.show(old),yesterday);
+    check(await offset()==='9','copying today advances the previous user day copy line');
+    await page.locator('.app-bottom-nav .bottom-nav-item').filter({hasText:'笔记'}).click();
+    await page.waitForFunction(day=>App.memo.selected()===day,day);
+    const prior=await offset();
+    await page.evaluate(async()=>{
+     App.memoEditor.select(App.memoEditor.text().length);App.memoEditor.insert('当天续写');await App.memo.flush();
+     window.__originalSave=App.store.save;App.store.save=async()=>false;
+    });
+    await fullCopy();
+    await page.waitForFunction(()=>!document.querySelector('#memo-copy-retry').hidden);
+    check(await offset()===prior,'failed persistence does not advance the copy line');
+    check(await page.evaluate(()=>window.__toolbarCopy.includes('隔日补记')&&window.__toolbarCopy.includes('当天续写')),'repeated full copy contains prior-day carry and current full memo');
+    await page.evaluate(()=>{App.store.save=window.__originalSave;});
+    await page.locator('#memo-copy-menu>summary').click();
+    await page.locator('#memo-copy-retry').click();
+    await page.waitForFunction(()=>Number(document.querySelector('.memo-copy-line').dataset.copyOffset)===App.memoEditor.text().length);
     for (const offset of [-1,1]) {
      const otherDay=await page.evaluate(async ({day,offset})=>{
       await App.memo.flush();

@@ -3,6 +3,7 @@
   'use strict';
   const App = window.App = window.App || {};
   let root, blocks = [], undo = [], redo = [], composing = false, changed = () => {}, pendingSelection = null;
+  let copyMark = { text: '', label: '尚未复制' };
   const plain = text => ({ id: App.store.uid(), text });
   const textOf = list => list.map(x => x.text).join('');
   const clone = list => list.map(x => Object.assign({}, x));
@@ -77,14 +78,23 @@
   function alignEntryTail() {
     if (!root || document.body.dataset.view !== 'memo' || Date.now() > tailDeadline) return;
     stickBottom = true; root.scrollTop = root.scrollHeight;
+    revealToolbar();
+  }
+  function revealToolbar() {
     const viewport = window.visualViewport;
+    if (viewport && Math.abs(viewport.scale - 1) > .01) return;
     const nav = document.querySelector('.app-bottom-nav');
     const header = document.querySelector('.app-topbar');
     const visibleTop = Math.max(viewport?.offsetTop || 0, header?.getBoundingClientRect().bottom || 0) + 8;
-    const visibleBottom = Math.min(viewport ? viewport.offsetTop + viewport.height : window.innerHeight, nav?.getBoundingClientRect().top || window.innerHeight) - 12;
-    const range = document.createRange(); range.selectNodeContents(root); range.collapse(false);
-    const caret = range.getClientRects()[0], box = caret?.height ? caret : root.getBoundingClientRect();
-    if (box.bottom > visibleBottom || box.top < visibleTop) window.scrollBy({ top: box.bottom - visibleBottom, behavior: 'instant' });
+    const visibleBottom = Math.min((viewport?.offsetTop || 0) + (viewport?.height || window.innerHeight), nav?.getBoundingClientRect().top ?? window.innerHeight) - 8;
+    const toolbar = root.parentElement.querySelector('.memo-toolbar')?.getBoundingClientRect();
+    if (!toolbar) return;
+    const tail = root.querySelector('[data-editor-end]')?.getBoundingClientRect();
+    const top = tail?.height ? tail.top : root.getBoundingClientRect().bottom;
+    const shift = toolbar.bottom - visibleBottom;
+    if (Math.abs(shift) > 1 && (shift > 0 || top < visibleTop) && top - shift >= visibleTop) {
+      window.scrollBy({ top: shift, behavior: 'instant' });
+    }
   }
   function enterAtEnd() {
     const entry = ++tailEntry; manualScroll = false; tailOnFocus = true; tailDeadline = Date.now() + 1000;
@@ -120,7 +130,7 @@
       if (!selected.isCollapsed) return;
       const tail = selection()?.end === textOf(blocks).length;
       stickBottom = tail;
-      if (tail) root.scrollTop = root.scrollHeight;
+      if (tail) { root.scrollTop = root.scrollHeight; revealToolbar(); }
       const range = selected.getRangeAt(0).cloneRange(); range.collapse(false);
       let rect = range.getBoundingClientRect();
       if (!rect.height && range.startContainer.nodeType === 3 && range.startOffset > 0) {
@@ -143,6 +153,39 @@
     const a = point(start), b = point(end), r = document.createRange(); r.setStart(a[0], a[1]); r.setEnd(b[0], b[1]);
     const s = window.getSelection(); s.removeAllRanges(); s.addRange(r); followCaret();
   }
+  function paintCopyMark() {
+    root.querySelector('.memo-copy-line')?.remove();
+    const text = textOf(blocks), copied = copyMark.text;
+    let offset = 0;
+    while (offset < copied.length && text[offset] === copied[offset]) offset++;
+    // Never divide a Unicode surrogate pair when a character has been revised.
+    if (offset > 0 && /^[\uDC00-\uDFFF]$/.test(text[offset] || '')) offset--;
+    const marker = document.createElement('span');
+    marker.className = 'memo-copy-line'; marker.contentEditable = 'false';
+    marker.dataset.copyOffset = String(offset);
+    const label = offset < copied.length ? '这里以后的内容在复制后有改动' : copyMark.label;
+    marker.setAttribute('role', 'separator'); marker.setAttribute('aria-label', label);
+    marker.title = label;
+    if (offset === 0) { root.prepend(marker); return; }
+    if (offset === text.length) { root.querySelector('[data-editor-end]').before(marker); return; }
+    const walk = document.createTreeWalker(root, NodeFilter.SHOW_TEXT);
+    let node;
+    while ((node = walk.nextNode())) {
+      if (offset <= node.length) {
+        const range = document.createRange(); range.setStart(node, offset); range.insertNode(marker); return;
+      }
+      offset -= node.length;
+    }
+  }
+  function setCopyMark(checkpoint) {
+    copyMark = checkpoint;
+    if (composing) return;
+    const caret = selection();
+    const atEnd = root.scrollHeight - root.clientHeight - root.scrollTop < 8;
+    paintCopyMark();
+    if (caret && document.activeElement === root) select(caret.start, caret.end);
+    if (atEnd) revealEnd();
+  }
   function paint(caret) {
     const frag = document.createDocumentFragment();
     blocks.forEach((x,index) => {
@@ -162,6 +205,7 @@
     // A real trailing line keeps Chromium from consuming the final stored newline when typing.
     const tail = document.createElement('br'); tail.dataset.editorEnd = 'true'; frag.appendChild(tail);
     root.replaceChildren(frag);
+    paintCopyMark();
     if (caret) select(caret.start, caret.end);
   }
   function continueAfter(id) {
@@ -270,7 +314,7 @@
       e.preventDefault(); e.clipboardData.setData('text/plain', textOf(blocks).slice(s.start, s.end)); insert('');
     });
   }
-  function show(list, readOnly) { blocks = clone(list); undo = []; redo = []; root.contentEditable = readOnly ? 'false' : 'true'; paint(); root.scrollTop = root.scrollHeight; revealEnd(); }
-  App.memoEditor = { init, show, read: () => clone(blocks), text: () => textOf(blocks), selection, insert, busy: () => composing, select, revealEnd, enterAtEnd, textOf, splice, diff, normalize };
+  function show(list, readOnly, checkpoint = copyMark) { blocks = clone(list); copyMark = checkpoint; undo = []; redo = []; root.contentEditable = readOnly ? 'false' : 'true'; paint(); root.scrollTop = root.scrollHeight; revealEnd(); }
+  App.memoEditor = { init, show, read: () => clone(blocks), text: () => textOf(blocks), selection, insert, busy: () => composing, select, revealEnd, enterAtEnd, setCopyMark, textOf, splice, diff, normalize };
 })();
 
