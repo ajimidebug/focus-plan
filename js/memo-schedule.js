@@ -577,7 +577,7 @@
           const height = Math.max(2, (e.realEnd - e.start) * f.scale), short = height < 44 || e.type === 'point';
           const kind = marker ? '完成' : e.planned ? '预计' : e.legacy ? (e.aggregate ? '汇总' : '旧记录') : '计时';
           const stamp = time(e.originalStart), displayTitle = e.members ? e.members.length + (marker ? '次完成' : '条记录') : e.title;
-          const timeRange = stamp + (marker || e.type === 'point' ? '' : '–' + time(e.originalEnd));
+          const timeRange = stamp + (marker || e.type === 'point' ? '' : '—' + time(e.originalEnd));
           const description = kind + ' · ' + timeRange + ' · ' + displayTitle + (e.members ? '；展开查看每条起止时间' : '');
           const timeLabel = liveStart != null ? stamp + ' 进行中' : e.members && !marker ? '展开查看' : timeRange;
           const text = '<small>' + esc(timeLabel) + '</small><span>' + esc((e.part ? '第' + e.part + '段 · ' : '') + displayTitle) + '</span>';

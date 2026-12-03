@@ -48,7 +48,7 @@ async function run(){
     return {time:plan.querySelector('small').textContent, planHeight:box(plan).height, actualHeight:box(actual).height,
      adjacent:label(plan).right<box(plan).left&&box(plan).right<box(actual).left&&box(actual).right<label(actual).left};
    });
-   check(tracks.time==='11:00–12:00'&&tracks.adjacent,'plan shows its end and both boxes share the inner edge '+width);
+   check(tracks.time==='11:00—12:00'&&tracks.adjacent,'plan shows its end and both boxes share the inner edge '+width);
    check(Math.abs(tracks.planHeight-72)<1&&Math.abs(tracks.actualHeight-33.6)<1,'both box heights follow real time scale '+width);
    check(await page.evaluate(()=>App.memoSchedule.dayExecutionMs(App.memoCore.userDay()))===58*60000,'actual time excludes pause, plans, points and old records '+width);
    const raw=await page.evaluate(()=>JSON.stringify({s:App.store.data().memoSchedule,e:App.store.data().memoEvents,l:App.store.data().ledger}));
