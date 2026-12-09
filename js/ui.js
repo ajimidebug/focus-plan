@@ -176,7 +176,8 @@
         if(options.shortSaveLabel)save.setAttribute('aria-label',options.shortSaveLabel+(valid?' · '+day:''));
       }
       modal.querySelector('[data-act="save-start"]')?.toggleAttribute('hidden', options.canStart ? !options.canStart() : valid && day !== today || !!options.noStart);
-      if(options.canEnqueue)modal.querySelector('[data-act="save-queue"]')?.toggleAttribute('hidden',!options.canEnqueue());
+      const queueButton=modal.querySelector('[data-act="save-queue"]');
+      if(options.canEnqueue&&queueButton&&!queueButton.disabled&&!/重试|重新/.test(queueButton.textContent))queueButton.toggleAttribute('hidden',!options.canEnqueue());
     };
     modal.addEventListener('input', update); modal.addEventListener('change', update);
     const timer = win.setInterval(update, 1000), layer = modal.closest('#modal-root'), dispose = layer?._disposeModal;

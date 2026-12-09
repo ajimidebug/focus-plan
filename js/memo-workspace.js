@@ -630,16 +630,16 @@
     immediate.textContent=running?.status==='running'?'保存并返回':running?'保存并继续计时':'保存并立即开始';
     const canEnqueue=()=>!planningOnly&&!(existing&&(existing.archived||doneFor(existing,ref)||execHas(ref)))&&(!(isThree||selectList?.value==='three')||canStart());
     A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:isThree?'保存':undefined, saveSelector:'[data-act=save]', canStart, canEnqueue });
-    const footer=m.querySelector('.modal-actions'),secondary=[...footer.children].filter(el=>!['cancel','save','save-start','save-queue','assign'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
+    const footer=m.querySelector('.modal-actions'),secondary=[...(footer?.children||[])].filter(el=>!['cancel','save','save-start','save-queue','assign'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
     if(secondary.length){const details=document.createElement('details');details.className='mw-editor-more';details.innerHTML='<summary>更多操作</summary><div class="mw-editor-more-actions"></div>';secondary.forEach(el=>details.lastElementChild.append(el));q('#mw-form-error').before(details);}
-    footer.classList.add('mw-editor-footer');
+    footer?.classList.add('mw-editor-footer');
     if (existing?.memoRoundAssignment?.mode === 'manual') {
       q('#mw-form-error').insertAdjacentHTML('beforebegin',
         '<label><input type="checkbox" id="mw-round-auto"> 恢复按截止日关联轮次</label>');
     }
     let submitting=false,savedRef=null,taskSaved=false;
     async function save(b, convert = false, begin = false, enqueue = false) {
-      if(submitting)return;submitting=true;const actions=[...m.querySelectorAll('.modal-actions button,.mw-editor-more button')];actions.forEach(x=>x.disabled=true);
+      if(submitting)return;submitting=true;const actions=[...m.querySelectorAll('.modal-actions button'),...m.querySelectorAll('.mw-editor-more-actions button')];actions.forEach(x=>x.disabled=true);
       try { if(!taskSaved){if (await A.memoActions.commit(() => {
         const text = q('#mw-title').value.trim(); if (!text) throw new Error('请填写任务名称'); if (!existing && text.includes('\n')) throw new Error('一次添加一个任务，正文说明可写在备注中');
         if(A.framework){const checked=A.framework.validateTask(text,q('#mw-estimate').value);if(!checked.success)throw Error(checked.error.issues[0].message);}
