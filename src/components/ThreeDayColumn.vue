@@ -31,7 +31,7 @@ function edit(row:any){
 function managePending(row:any){
   const app=A(),ref=row.ref,t=row.task,core=app.memoThree,day=app.memoCore.userDay()
   const modal=app.ui.openModal('待分配轮次 · '+t.text,
-    '<p class="hint">尚未分配开放轮次。选择轮次或管理原任务。</p><div class="mw-exec-menu-list"><button class="btn" data-act="today">安排到本轮</button><label>其他轮次日期<input type="date" id="pending-round-day" min="'+day+'" value="'+day+'"></label><button class="btn" data-act="round">安排到所选轮次</button><button class="btn" data-act="edit">编辑任务</button>'+(['task','queue','three'].includes(ref.kind)?'<button class="btn" data-act="assign">调整安排或分类</button>':'')+'<button class="btn" data-act="complete">'+(row.kind==='three'?'安排到本轮并完成':row.kind==='project'?'每日推进':'完成原任务')+'</button><button class="btn" data-act="delete">'+(row.kind==='project'?'项目管理 / 停用':'删除原任务')+'</button></div><p role="alert"></p>',
+    '<p class="hint">尚未分配开放轮次。选择轮次或管理原任务。</p><div class="mw-exec-menu-list"><button class="btn" data-act="today">安排到本轮</button><label>其他轮次日期<input type="date" id="pending-round-day" min="'+day+'" value="'+day+'"></label><button class="btn" data-act="round">安排到所选轮次</button><button class="btn" data-act="edit">编辑任务</button>'+(['task','queue','three'].includes(ref.kind)?'<button class="btn" data-act="assign">调整安排</button>':'')+'<button class="btn" data-act="complete">'+(row.kind==='three'?'安排到本轮并完成':row.kind==='project'?'每日推进':'完成原任务')+'</button><button class="btn" data-act="delete">'+(row.kind==='project'?'项目管理 / 停用':'删除原任务')+'</button></div><p role="alert"></p>',
     '<button class="btn" data-act="close">关闭</button>',{lock:true})
   const go=async(b:HTMLButtonElement,target:string,finish=false)=>{
     if(app.memoActions.busy()&&!b.dataset.retry)return

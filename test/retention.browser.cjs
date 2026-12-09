@@ -59,7 +59,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.modal [data-act="commit"]').click();await page.getByRole('dialog').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>App.memoCore.read('2026-11-13').text.split('说明B').length-1),1);
   await page.evaluate(async()=>{for(let i=0;i<65;i++)App.store.getDay('2026-11-13').tasks.ideal.push({id:'find'+i,text:'分页任务'+i});await App.store.save();App.app.switchView('tasks');App.memoWorkspace.render();});
-  await page.locator('[data-mw="search"]').first().click();await page.locator('#mw-search-text').fill('分页任务');
+  await page.locator('.mw-exec-head [data-mw="exec-tools"]').click();await page.locator('.modal [data-act=search]').click();await page.locator('#mw-search-text').fill('分页任务');
   assert.equal(await page.locator('[data-search-key]').count(),60);await page.locator('#mw-search-more').click();assert.equal(await page.locator('[data-search-key]').count(),65);
   await page.locator('[data-search-id="find64"]').click();assert.equal(await page.locator('#mw-title').inputValue(),'分页任务64');await page.getByRole('button',{name:'返回检索',exact:true}).click();assert.equal(await page.locator('[data-search-key]').count(),65);
   await page.locator('.modal [data-act="cancel"]').click();
