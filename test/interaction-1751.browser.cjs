@@ -32,7 +32,7 @@ const server=http.createServer((req,res)=>{
   assert(initial.some(n=>n.key==='once:once-ungrouped'&&n.group===''),'ungrouped one-off shown');
   // 175.8: search is read-only and resolves to the one current task instance.
   const searchBefore=await page.evaluate(()=>JSON.stringify({days:App.store.data().days,queue:App.store.data().queue,ledger:App.store.data().ledger}));
-  await page.locator('.mw-exec-head [data-mw="search"]').click();
+  await page.locator('.mw-exec-head [data-mw="exec-tools"]').click();await page.locator('.modal [data-act=search]').click();
   await page.locator('#mw-search-text').fill('一次性数学测试');
   assert.equal(await page.locator('#mw-search-results [data-search-id="once-ideal"]').count(),1,'search finds the current dated task once');
   await page.locator('#mw-search-results [data-search-id="once-ideal"]').click();
@@ -100,7 +100,7 @@ const server=http.createServer((req,res)=>{
   assert(afterAdd.stillInThreeCols,'adding to execution queue keeps authoritative task');
   assert.equal(afterAdd.queue,beforeExec.queue,'adding does not create old queue task');
   assert.equal(await page.locator('.mw-exec-item').count(),1,'execution queue card appears');
-  await page.locator('.mw-exec-item [data-mw="exec-skip"]').click();
+  await page.locator('.mw-exec-item [data-mw="exec-menu"]').click();await page.locator('.mw-queue-action-modal [data-exec-action=skip]').click();
   const afterSkip=await page.evaluate(()=>{
     const d=App.store.data();return {length:(d.memoExecutionQueue||[]).length,task:!!d.days['2026-11-06'].tasks.required.find(t=>t.id==='once-ungrouped'),ledger:d.ledger.length,events:(d.memoEvents||[]).length};
   });
@@ -120,18 +120,18 @@ const server=http.createServer((req,res)=>{
       required:App.memoSchedule.resolve({kind:'task',id:'once-ungrouped',day,list:'required'})?.task?.done,
       busy:App.memoActions.busy()};
   });
-  assert.equal(await page.locator('.mw-exec-item [data-mw="exec-complete"]').count(),2,'queue has direct completed controls: '+JSON.stringify(entries1759));
+  assert.equal(await page.locator('.mw-exec-item [data-mw="exec-menu"]').count(),2,'queue has two compact action cards: '+JSON.stringify(entries1759));
   assert.equal(await page.locator('.mw-exec-item [data-schedule-command="pause"]').count(),0,'queue has no pause control');
-  await page.locator('.mw-exec-item').first().locator('[data-schedule-command="start"]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoSchedule.state().sessions.some(x=>x.ref.id==='once-ungrouped'&&x.status==='running')&&document.querySelector('.mw-exec-board h2')?.textContent.includes('已选择当前项'));
   assert.match(await page.locator('.mw-exec-board h2').innerText(),/已选择当前项/,'queue entered sequential mode');
-  await page.locator('.mw-exec-item').first().locator('[data-mw="exec-complete"]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-exec-action=complete]').click();
   assert.equal(await page.locator('.task-action-modal [data-act="commit"]').count(),1,'queue complete reuses confirmation modal');
   await page.locator('.task-action-modal [data-act="cancel"]').click();
   await page.locator('.task-action-modal').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>App.memoSchedule.state().sessions.find(s=>s.ref.id==='once-ungrouped')?.status),'running','cancel preserves current timer');
   assert.equal(await page.evaluate(()=>!!App.store.data().days['2026-11-06'].tasks.required.find(t=>t.id==='once-ungrouped')?.done),false,'cancel does not mark task complete');
-  await page.locator('.mw-exec-item').first().locator('[data-mw="exec-complete"]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-exec-action=complete]').click();
   await page.locator('.task-action-modal [data-act="commit"]').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoWorkspace.waitingQueue()?.ref.id==='once-ideal');
   const nextInfo=await page.evaluate(()=>{
@@ -139,7 +139,7 @@ const server=http.createServer((req,res)=>{
     return {old:sessions.filter(x=>x.ref.id==='once-ungrouped').map(x=>x.status),next:sessions.filter(x=>x.ref.id==='once-ideal').map(x=>x.status),events:(d.memoEvents||[]).filter(x=>x.sourceId==='once-ungrouped'&&x.active).length,remaining:d.memoExecutionQueue.length,done:!!d.days['2026-11-06'].tasks.required.find(t=>t.id==='once-ungrouped').done};
   });
   assert(nextInfo.done&&nextInfo.events===1&&nextInfo.remaining===1&&nextInfo.old.every(x=>x==='ended')&&nextInfo.next.length===0,'confirmed completion closes exactly one item and selects the next without starting: '+JSON.stringify(nextInfo));
-  await page.locator('.mw-exec-item [data-mw="exec-skip"]').click();
+  await page.locator('.mw-exec-item [data-mw="exec-menu"]').click();await page.locator('.mw-queue-action-modal [data-exec-action=skip]').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoExecutionQueue.length===0);
   const afterChainSkip=await page.evaluate(()=>({
     status:App.memoSchedule.state().sessions.find(x=>x.ref.id==='once-ideal')?.status,
@@ -155,7 +155,7 @@ const server=http.createServer((req,res)=>{
     d.days[day].tasks.ideal.push({id:'period:'+id,text:'重复环境背诵',note:'旧备注',memoOccurrenceId:id,done:false});
     App.memoWorkspace.render();
   });
-  await page.locator('.mw-exec-head [data-mw="search"]').click();
+  await page.locator('.mw-exec-head [data-mw="exec-tools"]').click();await page.locator('.modal [data-act=search]').click();
   await page.locator('#mw-search-text').fill('重复环境背诵');
   assert.equal(await page.locator('#mw-search-results [data-search-type="cycle"]').count(),1,'one recurrence series row');
   assert.equal(await page.locator('#mw-search-results [data-search-type="task"]').count(),0,'occurrence is not independently shown');
@@ -211,7 +211,7 @@ const server=http.createServer((req,res)=>{
   const menuRect=await page.locator('.mw-exec-menu-list').boundingBox();
   assert(menuRect&&menuRect.x>=0&&menuRect.x+menuRect.width<=392,'menu stays inside the viewport');
   await page.locator('[data-act="close"]').last().click();
-  await page.locator('.mw-exec-item [data-mw="exec-skip"]').click();
+  await page.locator('.mw-exec-item [data-mw="exec-menu"]').click();await page.locator('.mw-queue-action-modal [data-exec-action=skip]').click();
   await page.waitForFunction(()=>!App.memoActions.busy());
   await page.waitForFunction(()=>!App.memoActions.busy());
   await page.evaluate(()=>App.ms.openList());

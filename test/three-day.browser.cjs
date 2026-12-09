@@ -62,7 +62,7 @@ const server=http.createServer((req,res)=>{
   await moveFirst('其他任务B');await moveFirst('其他任务C');
   assert.deepEqual(await page.locator('.mw-exec-info strong').allTextContents(),['1. 其他任务C','2. 其他任务B','3. 三天内复盘数学错题']);
   assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.some(x=>x.pinned)),false);
-  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-schedule-command=start]').click();
+  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.locator('#mw-live [data-float-toggle]').click();
   assert(await page.locator('[data-float-task]').isVisible());await page.locator('[data-float-complete]').click();
   await page.locator('#ma-remark').fill('本次完成备注');await page.locator('.task-action-modal [data-act=cancel]').click();await page.locator('.modal').waitFor({state:'detached'});

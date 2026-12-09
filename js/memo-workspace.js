@@ -45,8 +45,15 @@
   function advanceQueueCore(captured){
     if(!captured)return;
     const next=execEntries().map(execResolve).find(x=>x&&!doneFor(x.task,x.ref));
-    if(next){S().data().memoExecutionCurrent=next.ref;S().data().memoExecutionWaiting=true;}
+    delete A.memoSchedule.state().floatPausedSessionId;
+    if(next){S().data().memoExecutionCurrent=next.ref;S().data().memoExecutionWaiting=true;delete A.memoSchedule.state().floatDismissed;}
     else {delete S().data().memoExecutionCurrent;delete S().data().memoExecutionWaiting;}
+  }
+  function endQueueCore(ref,switchNext=true){
+    const d=S().data(), k=execKey(ref), current=currentQueueItem();
+    if(d.memoExecutionQueue!==undefined)d.memoExecutionQueue=execEntries().filter(e=>execKey(e.ref)!==k);
+    if(switchNext||(current&&execKey(current.ref)===k))advanceQueueCore({});
+    return currentQueueItem();
   }
   function waitingQueue(){
     const found=currentQueueItem();if(!found)return null;
@@ -154,9 +161,10 @@
           const subtitle=isHabit?'习惯 · '+x.habit.count+'/'+x.habit.target+' 次':x.ref.kind==='project'?'每日推进':x.ref.kind==='daily'?'基础任务':'任务';
           return '<label class="mw-exec-candidate'+(already?' is-added':'')+'" title="'+esc(x.task.text)+'"><input type="checkbox" data-exec-pick value="'+esc(JSON.stringify(x.ref))+'" aria-label="选择：'+esc(x.task.text)+'"'+(already?' disabled':'')+'><span class="mw-exec-candidate-body"><strong>'+esc(x.task.text)+'</strong><small>'+esc(already?'已入队':subtitle)+'</small></span></label>';
         }).join('')||'<p class="mw-exec-picker-empty">暂无可加入项目</p>')+'</section>').join('')+'</div>';
-    const modal=A.ui.openModal('添加到执行队列','<p class="hint">从 '+esc(taskDay)+' 的三栏选择。习惯按本用户日加入，原安排和积分不变。</p><div class="mw-exec-picker">'+html+'</div><p id="mw-exec-selected" role="status">已选择 0 项</p><p id="mw-exec-error" role="alert"></p>','<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="save">加入选中任务</button>',{lock:true});
+    const modal=A.ui.openModal('添加到执行队列','<p class="hint">从 '+esc(taskDay)+' 的四类任务选择。习惯按本用户日加入，原安排和积分不变。</p><label>搜索任务<input id="mw-exec-search" type="search" autocomplete="off" placeholder="输入任务名称"></label><div class="mw-exec-picker">'+html+'</div><p id="mw-exec-selected" role="status">已选择 0 项</p><p id="mw-exec-error" role="alert"></p>','<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="save">加入选中任务</button>',{lock:true});
     const count=()=>modal.querySelector('#mw-exec-selected').textContent='已选择 '+modal.querySelectorAll('[data-exec-pick]:checked').length+' 项';
     modal.addEventListener('change',count);count();
+    modal.querySelector('#mw-exec-search').addEventListener('input',e=>{const query=e.target.value.trim().toLowerCase();modal.querySelectorAll('.mw-exec-candidate').forEach(row=>row.hidden=!row.textContent.toLowerCase().includes(query));});
     modal.querySelectorAll('[data-exec-tab]').forEach(tab=>tab.onclick=()=>{
       modal.querySelectorAll('[data-exec-tab]').forEach(x=>x.setAttribute('aria-pressed',String(x===tab)));
       modal.querySelectorAll('[data-exec-column]').forEach(x=>x.classList.toggle('is-active',x.dataset.execColumn===tab.dataset.execTab));
@@ -171,38 +179,45 @@
     }});
   }
   function execMenu(ref){
-    const current=execEntries().find(e=>{const x=execResolve(e);return x&&execKey(x.ref)===execKey(ref);});
-    const found=current&&execResolve(current);if(!found)return A.ui.toast('该任务已移出队列');
-    const habit=ref.kind==='checkin',actions=[
-      ['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],
-      ['edit',habit?'调整习惯安排':'编辑任务'],['delete',habit?'':'删除原任务']
-    ].filter(x=>x[1]);
+    const entry=execEntries().find(e=>{const x=execResolve(e);return x&&execKey(x.ref)===execKey(ref);});
+    const found=entry&&execResolve(entry);if(!found)return A.ui.toast('该任务已移出队列');
+    ref=found.ref;
+    const habit=ref.kind==='checkin',session=A.memoSchedule.timing(ref).session,running=session?.status==='running',paused=session?.status==='paused';
+    const attrs=' data-schedule-ref="'+esc(JSON.stringify(ref))+'"';
+    const timing='<button type="button" class="btn" data-schedule-command="'+(running?'pause':'start')+'" data-queue-start="true"'+(paused?' data-session-id="'+esc(session.id)+'"':'')+attrs+'>'+(running?'暂停计时':paused?'继续计时':'开始计时')+'</button>';
+    const end=running||paused?'<button type="button" class="btn" data-schedule-command="end"'+attrs+'>结束计时</button>':'';
+    const actions=[['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['edit',habit?'调整习惯安排':'编辑任务'],['assign',['task','queue','three'].includes(ref.kind)?'调整安排':''],['skip','跳过任务'],['delete',habit?'':'删除原任务']].filter(x=>x[1]);
     const modal=A.ui.openModal('队列操作 · '+found.task.text,
-      '<div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+'</div><p id="mw-exec-menu-error" role="alert"></p>',
-      '<button class="btn" data-act="close">关闭</button>',{lock:true});
+      '<p class="hint">'+(running?'执行中':paused?'暂停中':'待开始')+' · '+S().fmtDur(A.memoSchedule.timing(ref).totalMs/60000)+'</p><div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+end+'</div><p id="mw-exec-menu-error" role="alert"></p>',
+      '<button class="btn" data-act="close">关闭</button>'+timing+'<button type="button" class="btn btn-primary" data-exec-action="complete">'+(habit?'打卡':'完成任务')+'</button>',{lock:true});
+    modal.classList.add('float-management-modal','mw-queue-action-modal');
     A.ui.bindActions({close:()=>{if(!A.memoActions.busy())A.ui.closeModal();}});
     modal.querySelectorAll('[data-exec-action]').forEach(b=>b.onclick=async()=>{
       if(A.memoActions.busy())return;b.disabled=true;
       const act=b.dataset.execAction;
       try{
-        if(['pin','up','down','tail'].includes(act)){if(await execMove(ref,act))A.ui.closeModal();}
-        else {A.ui.closeModal();if(habit)A.memoFinance.arrange(ref.id);else if(act==='edit')editor(ref);else A.memoActions.deleteTask(ref);}
+        if(['pin','up','down','tail','skip'].includes(act)){if(await execMove(ref,act))A.ui.closeModal();}
+        else {A.ui.closeModal();if(act==='complete')complete(ref);else if(act==='assign')assignmentEditor(ref);else if(habit)A.memoFinance.arrange(ref.id);else if(act==='edit'||['project','daily'].includes(ref.kind))editor(ref);else A.memoActions.deleteTask(ref);}
       }catch(e){if(modal.isConnected)modal.querySelector('#mw-exec-menu-error').textContent=e.message;else A.ui.toast(e.message);}
       finally{if(b.isConnected)b.disabled=false;}
     });
   }
+  function execTools(){
+    A.ui.openModal('执行队列 · 更多','<div class="mw-exec-menu-list"><button class="btn" data-act="search">检索任务</button><button class="btn" data-act="clear">清空队列</button></div>','<button class="btn" data-act="close">关闭</button>');
+    A.ui.bindActions({close:()=>A.ui.closeModal(),search:()=>{A.ui.closeModal();taskSearch();},clear:()=>{A.ui.closeModal();clearExec();}});
+  }
   function execHTML(){
     const rows=execEntries().map(e=>({entry:e,found:execResolve(e)})).filter(x=>x.found&&!doneFor(x.found.task,x.found.ref));
-    const visible=execExpanded?rows:rows.slice(0,5);
+    const visible=execExpanded?rows:rows.slice(0,10);
     const renderItem=({entry,found},i)=>{
       const ref=found.ref,attr=refAttrs(ref),isHabit=ref.kind==='checkin';
       const category=isHabit?(A.memoFinance?.plans(ref.day).find(p=>p.it.id===ref.id)?.r.list||'extra'):ref.list||found.task.assignment?.list||((ref.kind==='project'||ref.kind==='daily')?found.task.memoCategoryDays?.[ref.day]||'extra':'queue');
       const session=A.memoSchedule.timing(ref).session;
       const current=currentQueueItem()&&execKey(currentQueueItem().ref)===execKey(ref);
       const live=current&&waitingQueue()?' · 待开始':session?.status==='running'?' · 执行中':session?.status==='paused'?' · 暂停中':'';
-      return '<div class="mw-exec-item" data-category="'+esc(category)+'"><i class="mw-exec-color" aria-hidden="true"></i><div class="mw-exec-info"><strong>'+(i+1)+'. '+esc(found.task.text)+'</strong><small>'+esc(names[category]||'待安排')+(isHabit?' · 习惯':'')+(current?' · 当前项':'')+live+(ref.day?' · '+esc(ref.day):'')+'</small></div><div class="mw-exec-actions"><button type="button" class="btn btn-small" data-schedule-command="start" data-schedule-ref="'+esc(JSON.stringify(ref))+'"'+(session?.status==='paused'?' data-session-id="'+esc(session.id)+'"':'')+(session?.status==='running'?' disabled aria-label="正在计时"':'')+'>▶ 开始／继续</button>'+(isHabit?button('exec-checkin','打卡',attr):button('exec-complete','完成',attr))+button('exec-skip','跳过',attr)+'</div>'+button('exec-menu','⋯',attr+' aria-label="队列操作：'+esc(found.task.text)+'"')+'</div>';
+      return '<div class="mw-exec-item" data-category="'+esc(category)+'" data-current="'+current+'"><button type="button" class="mw-exec-open" data-mw="exec-menu" '+attr+' aria-label="队列操作：'+esc(found.task.text)+'"><i class="mw-exec-color" aria-hidden="true"></i><span class="mw-exec-info"><strong>'+(i+1)+'. '+esc(found.task.text)+'</strong><small>'+esc(names[category]||'待安排')+(isHabit?' · 习惯':'')+(current?' · 当前项':'')+live+'</small></span></button></div>';
     };
-    return '<section class="card mw-exec-board" aria-label="执行队列"><div class="mw-exec-head"><h2>执行队列 <small>· '+rows.length+' 项'+(currentQueueItem()?' · '+(waitingQueue()?'待开始':'已选择当前项'):'')+'</small></h2>'+button('search','检索任务','aria-label="检索任务"')+button('exec-pick','＋ 添加任务')+(rows.length?button('exec-clear','清空队列'):'')+'</div>'+(rows.length?visible.map(renderItem).join(''):'<p class="hint">尚无执行队列任务。可从三栏加入，不改变原安排。</p>')+(rows.length>5?button('exec-expand',execExpanded?'收起':'展开其余 '+(rows.length-5)+' 项'):'')+'</section>';
+    return '<section class="card mw-exec-board" aria-label="执行队列"><div class="mw-exec-head"><h2>执行队列 <small>· '+rows.length+' 项'+(currentQueueItem()?' · '+(waitingQueue()?'待开始':'已选择当前项'):'')+'</small></h2>'+button('exec-pick','＋ 添加任务')+button('exec-tools','更多','aria-label="执行队列更多操作"')+'</div>'+(rows.length?'<div class="mw-exec-grid">'+visible.map(renderItem).join('')+'</div>':'<p class="hint">尚无执行队列任务。可从四类任务加入，不改变原安排。</p>')+(rows.length>10?button('exec-expand',execExpanded?'收起':'展开其余 '+(rows.length-10)+' 项'):'')+'</section>';
   }
 
   async function commit(fn, retry = false) { if (A.memoActions.busy() && !retry) { A.ui.toast('请先重试保存当前操作'); return false; } try { if (await A.memoActions.commit(fn)) { $('mw-error').textContent = ''; render(); A.app.refreshStats(); A.memoSchedule.render(); return true; } }
@@ -510,7 +525,7 @@
       '<fieldset id="mw-priority-field"'+(showPriority?'':' hidden')+'><legend>必做优先级</legend><div class="mw-priority-options">'+priorityOptions+'</div></fieldset>'+
       '<label for="mw-note-edit">备注（选填）</label><textarea id="mw-note-edit" rows="2"></textarea>' + (!existing && kind === 'task' ? '<fieldset id="mw-repeat-wrap"><legend>重复方式</legend><label><input type="radio" name="mw-repeat" value="once" checked>一次性完成</label><label><input type="radio" name="mw-repeat" value="daily">每日推进</label><label><input type="radio" name="mw-repeat" value="review">间隔复习</label><label><input type="radio" name="mw-repeat" value="cycle">固定周期</label></fieldset>' : '') +
       '<label>预计用时（分钟，选填）<input id="mw-estimate" type="number" min="0" max="1440"></label>' + timingFields() + (existing ? '<p class="hint">这里可追加一段安排；修改已有时间请点卡片上的“修改／追加时间”。</p>' : '') + '<p id="mw-form-error" role="alert"></p>',
-      '<button class="btn" data-act="cancel">取消</button>' + (existing ? '<button class="btn btn-danger" data-act="delete">' + (kind === 'project' || kind === 'daily' ? '停用' : '删除') + '</button>' + (kind === 'task' && ref.list === 'extra' && !reviewLink ? '<button class="btn" data-act="convert">转为每日推进</button>' : '') : '') + '<button class="btn mw-save-start" data-act="save-start">保存并立即开始</button><button class="btn btn-primary" data-act="save">保存</button>', { lock: true, cancelOnBackdrop: true });
+      '<button class="btn" data-act="cancel">取消</button>' + (existing ? '<button class="btn btn-danger" data-act="delete">' + (kind === 'project' || kind === 'daily' ? '停用' : '删除') + '</button>' + (kind === 'task' && ref.list === 'extra' && !reviewLink ? '<button class="btn" data-act="convert">转为每日推进</button>' : '') : '') + '<button class="btn mw-save-queue" data-act="save-queue">保存并入队</button><button class="btn mw-save-start" data-act="save-start">保存并立即开始</button><button class="btn btn-primary" data-act="save">保存</button>', { lock: true, cancelOnBackdrop: true });
 
     m.classList.add('mw-task-editor');
     let initialRoundDay;
@@ -613,14 +628,18 @@
       return existing ? !!current && chosenRound()?.index === current.index : !!newRound && newRound.start <= M().userDay() && newRound.end >= M().userDay();
     };
     immediate.textContent=running?.status==='running'?'保存并返回':running?'保存并继续计时':'保存并立即开始';
-    A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:isThree?'保存':undefined, saveSelector:'[data-act=save]', canStart });
+    const canEnqueue=()=>!planningOnly&&!(existing&&(existing.archived||doneFor(existing,ref)||execHas(ref)))&&(!(isThree||selectList?.value==='three')||canStart());
+    A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:isThree?'保存':undefined, saveSelector:'[data-act=save]', canStart, canEnqueue });
+    const footer=m.querySelector('.modal-actions'),secondary=[...footer.children].filter(el=>!['cancel','save','save-start','save-queue','assign'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
+    if(secondary.length){const details=document.createElement('details');details.className='mw-editor-more';details.innerHTML='<summary>更多操作</summary><div class="mw-editor-more-actions"></div>';secondary.forEach(el=>details.lastElementChild.append(el));q('#mw-form-error').before(details);}
+    footer.classList.add('mw-editor-footer');
     if (existing?.memoRoundAssignment?.mode === 'manual') {
       q('#mw-form-error').insertAdjacentHTML('beforebegin',
         '<label><input type="checkbox" id="mw-round-auto"> 恢复按截止日关联轮次</label>');
     }
     let submitting=false,savedRef=null,taskSaved=false;
-    async function save(b, convert = false, begin = false) {
-      if(submitting)return;submitting=true;const actions=[...m.querySelectorAll('.modal-actions button')];actions.forEach(x=>x.disabled=true);
+    async function save(b, convert = false, begin = false, enqueue = false) {
+      if(submitting)return;submitting=true;const actions=[...m.querySelectorAll('.modal-actions button,.mw-editor-more button')];actions.forEach(x=>x.disabled=true);
       try { if(!taskSaved){if (await A.memoActions.commit(() => {
         const text = q('#mw-title').value.trim(); if (!text) throw new Error('请填写任务名称'); if (!existing && text.includes('\n')) throw new Error('一次添加一个任务，正文说明可写在备注中');
         if(A.framework){const checked=A.framework.validateTask(text,q('#mw-estimate').value);if(!checked.success)throw Error(checked.error.issues[0].message);}
@@ -654,14 +673,15 @@
           t.priorityWeight=weight;
         }
         if(q('#task-group'))t.memoGroup=q('#task-group').value;A.memoGantt?.apply(t,m);saveTiming(m, targetRef, text, targetRef.kind === 'project' ? targetRef.day : targetRef.kind === 'three' ? (canStart() ? M().userDay() : chosenRound()?.start || newRound?.start || day) : day); savedRef=targetRef;
+        if(enqueue){if(!canEnqueue())throw Error('此任务当前无法加入执行队列');execAppend([targetRef]);}
         A.memoActions?.reconcileRewards?.(day);
       })){taskSaved=true;}else return;}
       if(begin){if(!canStart())throw Error('当前安排无法开始计时，请关闭后重新打开任务');if(!await A.memoActions.commit(()=>A.memoSchedule.startRef(savedRef)))return;}
-      A.ui.closeModal();render();A.memoSchedule.render();if(begin){A.memoWorkspace?.timerStarted(savedRef,false);A.ui.toast('任务已保存，计时已开始或保持运行');}
+      A.ui.closeModal();render();A.memoSchedule.render();if(begin){A.memoWorkspace?.timerStarted(savedRef,false);A.ui.toast('任务已保存，计时已开始或保持运行');}else if(enqueue)A.ui.toast('任务已保存并加入执行队列');
       }catch(e){q('#mw-form-error').textContent=(taskSaved?'任务已保存；计时尚未保存成功。':'')+e.message;b.textContent=A.memoActions.busy()?'重试保存':taskSaved?'重试开始计时':'重新保存';}
       finally{submitting=false;const pending=A.memoActions.busy();actions.forEach(x=>x.disabled=pending||taskSaved);if(!pending){const cancel=q('[data-act="cancel"]');if(cancel)cancel.disabled=false;}if(b.isConnected)b.disabled=false;m.querySelectorAll('input,textarea,select').forEach(x=>x.disabled=pending||taskSaved);}
     }
-    A.ui.bindActions({ cancel: () => { if (!submitting&&!A.memoActions.busy()) A.ui.closeModal(); }, save, 'save-start':b=>save(b,false,true), convert: b => save(b, true), delete: () => {
+    A.ui.bindActions({ cancel: () => { if (!submitting&&!A.memoActions.busy()) A.ui.closeModal(); }, save, 'save-start':b=>save(b,false,true), 'save-queue':b=>save(b,false,false,true), convert: b => save(b, true), delete: () => {
       if (A.memoActions.busy()) return;
       if (kind === 'project' || kind === 'daily') A.ui.confirm('停用后不再列入当前清单，历史完成、积分和笔记保留，可恢复。', '停用项目', () => commit(() => { const current=A.memoSchedule.find(ref);if(!current)throw new Error('任务已不存在，请重新打开');current.archived = true; const state = A.memoSchedule.state(); state.sessions.filter(s => s.ref.kind === kind && s.ref.id === ref.id).forEach(s => A.memoSchedule.stopRef(s.ref)); state.items.filter(p => p.ref.kind === kind && p.ref.id === ref.id && p.start >= Date.now()).forEach(p => p.suspendedByArchive = true); }).then(ok => { if (ok) A.ui.closeModal(); }));
       else A.memoActions.deleteTask(ref);
@@ -774,6 +794,7 @@
       if (b) { e.preventDefault(); e.stopImmediatePropagation(); const act = b.dataset.mw, ref = b.dataset.ref ? JSON.parse(b.dataset.ref) : null;
         if(act==='open-queue')return showPane('queue');
         if(act==='exec-pick')return execPick();
+        if(act==='exec-tools')return execTools();
         if(act==='exec-clear')return clearExec();
         if(act==='exec-add')return execAdd(ref);
         if(act==='exec-menu')return execMenu(ref);
@@ -812,6 +833,6 @@
     A.memoReview?.init();A.memoRecurrence?.init();
     render();
   }
-  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
+  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
 })();
 

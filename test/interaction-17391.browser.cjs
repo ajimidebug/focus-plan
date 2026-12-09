@@ -27,8 +27,8 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
   await page.waitForTimeout(1500);await page.locator('.task-action-modal').waitFor({state:'visible'});await page.locator('.task-action-modal').evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished)));let g=await geometry();
   check(g.primary.length===2&&Math.abs(g.primary[0].top-g.primary[1].top)<1&&g.primary.every(x=>x.height>=44),'primary controls share a row '+width+': '+JSON.stringify(g));
   check(g.primary[1].text==='确认完成','short confirmation label survives date tick '+width);
-  check(g.secondary.map(x=>x.text).join('|')==='保存修改|编辑任务|调整安排|取消','secondary order '+width);
-  check(g.secondary.every(x=>Math.abs(x.top-g.secondary[0].top)<1&&x.height>=44),'all four secondary controls share a row '+width);
+  check(g.secondary.some(x=>x.text==='加入队列')&&['保存修改','编辑任务','调整安排','取消'].every(label=>g.secondary.some(x=>x.text===label)),'all management actions retained '+width+': '+JSON.stringify(g));
+  check(g.secondary.every(x=>x.height>=44)&&new Set(g.secondary.map(x=>Math.round(x.top))).size<=2,'secondary actions fit in at most two rows '+width);
   check(g.cancelColor==='rgb(226, 84, 93)','cancel has red border '+width);check(g.bodyWidth<=g.clientWidth+1,'dialog content fits '+width);
   check((await page.locator('.modal-date-context').innerText()).includes('2026-10-30'),'date context retained '+width);
   await page.locator('#ma-remark').fill('四段进度验收');await page.locator('#ma-timer').click();await page.waitForFunction(()=>document.querySelector('#ma-timer')?.textContent.includes('暂停计时')&&!document.querySelector('#ma-timer').disabled);

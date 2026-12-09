@@ -455,7 +455,7 @@
           else if(!App.memoWorkspace.execHas(ref))enqueue.disabled=false;
         }catch(e){m.querySelector('#memo-action-error').textContent=e.message;enqueue.disabled=false;}
       };
-      m.querySelector('.action-task-title').after(enqueue);
+      m.querySelector('.modal-actions').prepend(enqueue);
     }
     function saveEstimate(){const n=Number(m.querySelector('#ma-estimate').value)||0;if(n<0||n>1440)throw Error('预计用时应在0—1440分钟之间');const task=App.memoSchedule.find(ref);if(!task)throw Error('任务已移动或停用');if(['checkin','project','daily'].includes(spec.kind))(task.memoEstimatedDays||(task.memoEstimatedDays={}))[spec.day||M().userDay()]=n;else task.estimatedMinutes=n;}
     const timerButton=m.querySelector('#ma-timer');
@@ -563,7 +563,7 @@
         else await App.memoWorkspace?.queueSettled(ref,queueAdvance);
       }
       if(celebrate&&day===M().userDay())return App.memoWorkspace?.celebrateRequired?.(day);
-    });
+    },()=>spec.kind==='three'?null:(spec.kind==='queue'?App.memoFlow?.assignment(spec.id)?.day||spec.day:spec.day));
     // Reuse the existing fixed footer and the original handlers. Only the body
     // scrolls, so starting a task stays reachable beneath long completion notes.
     m.classList.add('task-action-modal');
@@ -572,7 +572,7 @@
     [...footer.children].filter(el=>el!==finish).forEach(el=>secondary.appendChild(el));
     const panel=doc.createElement('div');panel.className='ma-timer-panel ma-primary';panel.setAttribute('role','group');panel.setAttribute('aria-label','计时与完成');
     panel.append(timerButton,finish);
-    secondary.style.setProperty('--ma-secondary-count',String(Math.max(1,secondary.children.length)));
+    secondary.style.setProperty('--ma-secondary-count',String(Math.min(3,Math.max(1,secondary.children.length))));
     footer.prepend(panel);footer.append(secondary,m.querySelector('#memo-action-error'));
     m._timerTick=()=>{
       if(committing||unsettled||timerButton.disabled)return;
@@ -603,9 +603,22 @@
       '<button class="btn" data-act="cancel">保留完成</button><button class="btn btn-danger" data-act="commit">确认取消</button>', { lock: true });
     bindCommit(m, () => undoCore(event.id, m.querySelector('#memo-action-text').value),event.kind==='checkin'?()=>App.checkin?.focusItem?.(event.sourceId):null);
   }
-  function bindCommit(m, mutate, returnFocus, onSaved) {
+  function bindCommit(m, mutate, returnFocus, onSaved, futureDate) {
+    let approvedDay=null;
     App.ui.bindActions({ cancel: () => { if (!committing && !unsettled) {App.ui.closeModal();returnFocus?.();} }, commit: async button => {
       if (committing) return;
+      const future=futureDate?.();
+      if(!unsettled&&future&&future>M().userDay()&&approvedDay!==future){
+        if(m.querySelector('.ma-future-warning'))return;
+        const panel=document.createElement('div');panel.className='ma-future-warning';panel.setAttribute('role','alertdialog');panel.setAttribute('aria-label','确认未来日期');
+        panel.innerHTML='<strong>确认提前记录？</strong><p>归属日期 '+E(future)+' 尚未到达。确定为未来日期打卡或完成任务？</p><div><button type="button" class="btn" data-future-cancel>取消</button><button type="button" class="btn btn-danger" data-future-confirm>确认提前记录</button></div>';
+        const cancel=m.querySelector('[data-act="cancel"]');button.disabled=true;cancel.disabled=true;
+        const close=()=>{panel.remove();button.disabled=false;cancel.disabled=false;};
+        panel.querySelector('[data-future-cancel]').onclick=()=>{close();button.focus();};
+        panel.querySelector('[data-future-confirm]').onclick=()=>{approvedDay=future;close();button.click();};
+        m.querySelector('.modal-actions').prepend(panel);panel.querySelector('[data-future-cancel]').focus();return;
+      }
+      approvedDay=null;
       button.disabled = true; m.querySelector('[data-act="cancel"]').disabled = true;
       try {
         const retrying=unsettled;

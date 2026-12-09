@@ -32,3 +32,24 @@ test('update save failure and concurrent timer changes block activation without 
  const {b,P,refs}=await setup(),now=Date.now();const run=P.startRef(refs[0],now-1000);await b.S.save();const u=H.updatesHarness(b);await new Promise(r=>setImmediate(r));u.waiting();b.options.idbFails=true;assert.equal(await u.U.apply(true),false);assert.equal(u.posted.length,0);assert.equal(run.status,'running');
  b.options.idbFails=false;await b.S.save();b.ctx.App.backup.snap=async()=>{P.pauseCore(run,now);return {id:'snap'};};assert.equal(await u.U.apply(true),false);assert.equal(u.posted.length,0);assert.equal(run.status,'paused');
 });
+
+test('explicit end advances queue but pause preserves the active task and time',async()=>{
+ const {b,P,W,refs,day}=await setup(),now=Date.now();
+ const run=P.startRef(refs[0],now-10000);P.pauseCore(run,now-5000);
+ assert.equal(W.currentQueueItem().ref.id,'a');assert.equal(P.state().floatPausedSessionId,run.id);
+ assert.equal(W.waitingQueue(),null);
+ P.endExecutionCore(refs[0],now);
+ assert.equal(run.status,'ended');assert.equal(P.elapsed(run,now+60000),5000);
+ assert.equal(W.waitingQueue().ref.id,'b');assert.deepEqual(Array.from(b.S.data().memoExecutionQueue,x=>x.ref.id),['b','c']);
+ assert.equal(!!b.S.getDay(day).tasks.ideal[0].done,false);
+ assert.equal(P.state().sessions.some(x=>x.ref.id==='b'),false);
+});
+test('ending a task outside the queue selects the first queued item without creating time',async()=>{
+ const {b,P,W,refs,day}=await setup(),now=Date.now(),outside={kind:'task',id:'other',day,list:'ideal'};
+ b.S.getDay(day).tasks.ideal.push({id:'other',text:'other'});
+ const run=P.startRef(outside,now-10000);P.pauseCore(run,now-5000);
+ assert.equal(P.state().floatPausedSessionId,run.id);
+ assert.equal(W.currentQueueItem().ref.id,'a');P.endExecutionCore(outside,now);
+ assert.equal(W.waitingQueue().ref.id,'a');assert.equal(P.state().sessions.length,1);
+ assert.equal(P.state().floatDismissed,false);
+});

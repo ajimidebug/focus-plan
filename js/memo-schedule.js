@@ -242,7 +242,7 @@
     return {valid:true,over,bounded:true,fill:ratio,previous:0,current:ratio,rangeMs:total,stepMinutes:total/240000,expectedPosition:100,detail:'计划 '+label+' · '+remaining+' · 有效计时 '+duration(executedMs),tick:'25%',state:over?'deadline-passed':'window',timeStart:fmt(window.start),timeEnd:fmt(window.end)};
   }
   function active() { return state().sessions.find(s => s.status === 'running' && timerSource(s)); }
-  function pauseCore(session, now) { summaryCache = null; if (session.status !== 'running') return; const chunk = session.chunks[session.chunks.length - 1]; chunk.end = Math.max(chunk.start, now); session.status = 'paused'; }
+  function pauseCore(session, now) { summaryCache = null; if (session.status !== 'running') return; const chunk = session.chunks[session.chunks.length - 1]; chunk.end = Math.max(chunk.start, now); session.status = 'paused'; const d=state();d.floatPausedSessionId=session.id;delete d.floatDismissed; }
   function startRef(ref, now = Date.now(), itemId = null) {
     ref = canonical(ref);
     if(ref.kind==='three' && !App.memoThree.executable(ref))throw Error('请先把任务移到本轮再开始');
@@ -254,13 +254,23 @@
     delete d.floatDismissed;
     const running = active(); if (running && timerKey(running.ref) === timerKey(found.ref) && (itemId == null || running.itemId === itemId)) return running;
     if (running) pauseCore(running, now);
+    delete d.floatPausedSessionId;
     let session = d.sessions.slice().reverse().find(s => key(s.ref) === key(found.ref) && s.status === 'paused' && (s.itemId || null) === itemId);
     if (session) { session.status = 'running'; session.chunks.push({ start: now, end: null }); }
     else { session = { id: S().uid(), itemId, ref: clone(found.ref), title: found.task.text, status: 'running', chunks: [{ start: now, end: null }] }; d.sessions.push(session); }
     return session;
   }
   function startCore(id, now = Date.now()) { const item = state().items.find(p => p.id === id && !p.deleted); if (!item) throw new Error('计划已删除'); return startRef(item.ref, now, id); }
-  function stopSession(session, now) { pauseCore(session, now); session.status = 'ended'; }
+  function stopSession(session, now) { const d=state(),preferred=d.floatPausedSessionId;pauseCore(session, now);session.status='ended';if(preferred&&preferred!==session.id)d.floatPausedSessionId=preferred;else delete d.floatPausedSessionId; }
+  function endExecutionCore(ref, now=Date.now(), sessionId=null){
+    const d=state(),sessions=d.sessions.filter(x=>x.status!=='ended'&&key(x.ref)===key(ref)&&(!sessionId||x.id===sessionId));
+    if(!sessions.length)throw Error('计时状态已改变，请重新打开');
+    sessions.forEach(x=>stopSession(x,now));
+    if(d.sessions.some(x=>x.status!=='ended'&&key(x.ref)===key(ref)))return;
+    const another=active();
+    const next=App.memoWorkspace?.endQueueCore?.(ref,!another);
+    if(!another){delete d.floatPausedSessionId;d.floatDismissed=!next;}
+  }
   function stopCore(id, now = Date.now()) { state().sessions.filter(s => s.itemId === id && s.status !== 'ended').forEach(s => stopSession(s, now)); }
   function pause(id, now = Date.now()) { const s = state().sessions.find(s => s.itemId === id && s.status === 'running'); if (s) pauseCore(s, now); }
   function stopRef(ref, now = Date.now(), deleted = false) {
@@ -379,15 +389,16 @@
       }
       const pending=App.memoWorkspace?.waitingQueue?.();
       const waiting=pending?{id:'waiting:'+key(pending.ref),ref:pending.ref,title:pending.task.text,status:'waiting'}:null;
-      const shown=current||(d.floatDismissed?null:waiting||paused[0]);
-      const live=$('schedule-live');if(live)live.textContent=current?'执行中 · '+current.title+' '+duration(elapsed(current,now)):waiting?'待开始 · '+waiting.title:paused.length?'有 '+paused.length+' 项计时已暂停':'';
+      const preferred=paused.find(x=>x.id===d.floatPausedSessionId);
+      const shown=current||(d.floatDismissed?null:preferred||waiting||paused[0]);
+      const live=$('schedule-live');if(live)live.textContent=current?'执行中 · '+current.title+' '+duration(elapsed(current,now)):shown?.status==='waiting'?'待开始 · '+shown.title:paused.length?'有 '+paused.length+' 项计时已暂停':'';
       const controls=$('mw-live-controls');
       if(controls){
         const signature=shown?shown.id+':'+shown.status:'';
         if(controls.dataset.session!==signature){
           controls.dataset.session=signature;
           const ref=shown&&esc(JSON.stringify(shown.ref));
-          controls.innerHTML=shown?(shown.status==='running'?'<button class="btn btn-small" data-schedule-command="pause" data-schedule-ref="'+ref+'">Ⅱ 暂停</button>':'<button class="btn btn-small" data-schedule-command="start" data-queue-start="'+!!waiting+'"'+(!waiting?' data-session-id="'+esc(shown.id)+'"':'')+' data-schedule-ref="'+ref+'">▶ '+(waiting?'开始':'继续')+'</button>')+(!waiting?'<button class="btn btn-small" data-schedule-command="end" data-schedule-ref="'+ref+'">结束计时</button>':''):'';
+          controls.innerHTML=shown?(shown.status==='running'?'<button class="btn btn-small" data-schedule-command="pause" data-schedule-ref="'+ref+'">Ⅱ 暂停</button>':'<button class="btn btn-small" data-schedule-command="start" data-queue-start="'+(shown.status==='waiting')+'"'+(shown.status!=='waiting'?' data-session-id="'+esc(shown.id)+'"':'')+' data-schedule-ref="'+ref+'">▶ '+(shown.status==='waiting'?'开始':'继续')+'</button>')+(shown.status!=='waiting'?'<button class="btn btn-small" data-schedule-command="end" data-schedule-ref="'+ref+'">结束计时</button>':''):'';
         }
       }
       App.memoFloat?.update(shown,paused);
@@ -428,7 +439,7 @@
     if(!current.length)return App.ui.toast('计时已经结束，请刷新任务');
     const name=find(ref)?.text||current.at(-1)?.title||'当前任务';
     const total=timing(ref).allMs;
-    const m=App.ui.openModal('结束计时','<p>结束“'+esc(name)+'”的当前计时？</p><p class="hint">已累计 '+duration(total)+'。确认后仅结束计时，任务仍未完成，已保存的时间片段会保留。</p><p role="alert"></p>',
+    const m=App.ui.openModal('结束计时','<p>结束“'+esc(name)+'”的当前计时？</p><p class="hint">已累计 '+duration(total)+'。确认后任务仍未完成，已保存的时间片段会保留；退出本次执行安排并选中队列第一项，不会自动计时。</p><p role="alert"></p>',
       '<button class="btn" data-act="cancel">保留计时</button><button class="btn btn-primary" data-act="end">确认结束</button>',{lock:true});
     let submitting=false;
     App.ui.bindActions({cancel:()=>{if(!submitting&&!App.memoActions.busy())App.ui.closeModal();},
@@ -437,9 +448,7 @@
         try{
           const retry=App.memoActions.busy();
           const ok=await perform(retry?()=>{}:()=>{
-            const sessions=targets();if(!sessions.length)throw Error('计时状态已改变，请重新打开');
-            const at=Date.now();sessions.forEach(x=>stopSession(x,at));
-            state().floatDismissed=true;
+            endExecutionCore(ref,Date.now(),sessionId);
           },retry);
           if(ok){App.ui.closeModal();App.memoWorkspace?.timerEnded(ref);App.ui.toast('计时已结束，任务仍未完成');}
           else if(m.isConnected){m.querySelector('[role="alert"]').textContent=App.memoActions.busy()?'结束操作尚未保存，请重试保存':'计时操作失败，请重试';b.textContent=App.memoActions.busy()?'重试保存':'确认结束';}
@@ -623,7 +632,7 @@
         if (act === 'complete-session' && session) return completeRef(session.ref);
         if (act === 'pause-session' && session) return perform(() => pauseCore(session, Date.now()));
         if (act === 'resume-session' && session) return startUI(session.ref, session.itemId || null);
-        if (act === 'stop-session' && session) return perform(() => stopSession(session, Date.now()));
+        if (act === 'stop-session' && session) return confirmEnd(session.ref,session.id);
         if (act === 'unschedule' && p?.memoReviewRoundId) return App.memoReview.manage(App.memoReview.round(p.memoReviewRoundId).seriesId);
         if (act === 'unschedule' && p) return App.ui.confirm('移除这项时间安排并结束它关联的活动计时？任务、积分与历史执行保留。', '移除安排', () => perform(() => { stopCore(p.id); p.deleted = true; }));
         if (act === 'legacy-add') return legacyModal(null);
@@ -690,6 +699,6 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (mode) render(); tick(); } }); window.addEventListener('focus-storage', tick);
     if (interval) clearInterval(interval); interval = setInterval(tick, 1000); tick();
   }
-  App.memoSchedule = { invalidate:()=>{summaryCache=null;},meterTiming,meterState,planWindow,windowMeter,setDay: day => { if (M().validDate(day)) selectedDay = day; }, init, render, tick, open, rowControls, arrange, resolve, canonical, key, locationKey, timerKey, state, pauseCore, startCore, startRef, stopCore, stopRef, pause, savePlan, elapsed, unionMs, execution, executionIndex, executionHTML, columnItems, dayExecutionMs, timing, timingText, columns, find, frame, visibleRecords, detailGroups, denseLayout, sources, unscheduled, busy: () => { try { return state().sessions.some(s => s.status !== 'ended'); } catch (_) { return true; } } };
+  App.memoSchedule = { invalidate:()=>{summaryCache=null;},meterTiming,meterState,planWindow,windowMeter,setDay: day => { if (M().validDate(day)) selectedDay = day; }, init, render, tick, open, rowControls, arrange, resolve, canonical, key, locationKey, timerKey, state, pauseCore, endExecutionCore, startCore, startRef, stopCore, stopRef, pause, savePlan, elapsed, unionMs, execution, executionIndex, executionHTML, columnItems, dayExecutionMs, timing, timingText, columns, find, frame, visibleRecords, detailGroups, denseLayout, sources, unscheduled, busy: () => { try { return state().sessions.some(s => s.status !== 'ended'); } catch (_) { return true; } } };
 })();
 

@@ -28,6 +28,31 @@ const sections=computed(()=>[
 function edit(row:any){
  A().memoWorkspace.editor(row.ref,row.ref.list,false,null,!active.value)
 }
+function managePending(row:any){
+  const app=A(),ref=row.ref,t=row.task,core=app.memoThree,day=app.memoCore.userDay()
+  const modal=app.ui.openModal('待分配轮次 · '+t.text,
+    '<p class="hint">尚未分配开放轮次。选择轮次或管理原任务。</p><div class="mw-exec-menu-list"><button class="btn" data-act="today">安排到本轮</button><label>其他轮次日期<input type="date" id="pending-round-day" min="'+day+'" value="'+day+'"></label><button class="btn" data-act="round">安排到所选轮次</button><button class="btn" data-act="edit">编辑任务</button>'+(['task','queue','three'].includes(ref.kind)?'<button class="btn" data-act="assign">调整安排或分类</button>':'')+'<button class="btn" data-act="complete">'+(row.kind==='three'?'安排到本轮并完成':row.kind==='project'?'每日推进':'完成原任务')+'</button><button class="btn" data-act="delete">'+(row.kind==='project'?'项目管理 / 停用':'删除原任务')+'</button></div><p role="alert"></p>',
+    '<button class="btn" data-act="close">关闭</button>',{lock:true})
+  const go=async(b:HTMLButtonElement,target:string,finish=false)=>{
+    if(app.memoActions.busy()&&!b.dataset.retry)return
+    b.disabled=true
+    try{
+      if(await app.memoActions.commit(()=>{
+        let r=core.plannedRound(target)
+        if(!r||r.closedAt||r.end<app.memoCore.userDay())throw Error('请选择开放轮次')
+        if(r.index==null)r=core.saveRoundCore(r.start,r.end,null,false)
+        if(row.kind==='three')core.assignDayCore(ref,target,r)
+        else core.assignCore(ref,r.index)
+      })){app.ui.closeModal();app.memoWorkspace.render();app.memoSchedule.render();if(finish)app.memoWorkspace.complete(ref)}
+    }catch(e:any){modal.querySelector('[role="alert"]').textContent=e.message;if(app.memoActions.busy()){b.dataset.retry='1';b.textContent='重试保存'}}
+    finally{b.disabled=false}
+  }
+  app.ui.bindActions({close:()=>{if(!app.memoActions.busy())app.ui.closeModal()},today:(b:HTMLButtonElement)=>go(b,day),round:(b:HTMLButtonElement)=>go(b,modal.querySelector('#pending-round-day').value),
+    edit:()=>{if(app.memoActions.busy())return;app.ui.closeModal();app.memoWorkspace.editor(ref,ref.list,false,null,true,true)},
+    assign:()=>{if(app.memoActions.busy())return;app.ui.closeModal();app.memoWorkspace.assignmentEditor(ref)},
+    complete:(b:HTMLButtonElement)=>{if(row.kind==='three')return go(b,day,true);if(app.memoActions.busy())return;app.ui.closeModal();app.memoWorkspace.complete(row.kind==='project'?{...ref,day}:ref)},
+    delete:()=>{if(app.memoActions.busy())return;app.ui.closeModal();if(row.kind==='project')app.memoWorkspace.editor(ref,ref.list,false,null,true,true);else app.memoActions.deleteTask(ref)}})
+}
 function open(row:any){
  if(row.kind==='checkin'){
    if(row.ref.day>A().memoCore.userDay())return A().ui.toast('请在安排日打卡')
@@ -79,8 +104,8 @@ function open(row:any){
       </template>
     </template>
     <details v-if="pending.length" class="round-pending">
-      <summary>待安排（{{pending.length}}）</summary>
-      <OverviewTask v-for="row in pending" :key="row.key" :x="row" category="three" :open="()=>edit(row)" />
+      <summary>待分配轮次（{{pending.length}}）</summary>
+      <OverviewTask v-for="row in pending" :key="row.key" :x="row" category="three" :open="()=>managePending(row)"><small v-if="row.delayed">上轮未完成</small><small v-if="row.due">截止 {{row.due}}</small></OverviewTask>
     </details>
   </TaskColumn>
 </template>
