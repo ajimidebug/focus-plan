@@ -173,6 +173,7 @@
       const today = M.userDay(), valid = M.validDate(day);
       const relative = !valid ? 'undated' : day === today ? 'today' : day < today ? 'past' : 'future';
       modal.dataset.dateContext = relative;
+      banner.hidden=!!options.compact&&(relative==='today'||relative==='undated');
       const relation = day === today ? '今天' : day === M.shiftDay(today, 1) ? '明天' : day === M.shiftDay(today, -1) ? '昨天' : day < today ? '往日' : '未来';
       const weekday = valid ? '周' + '日一二三四五六'[new Date(day + 'T12:00:00+08:00').getUTCDay()] : '';
       const signature = [day, today, options.sourceDay].join('|');

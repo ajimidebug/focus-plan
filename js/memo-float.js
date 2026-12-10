@@ -11,14 +11,7 @@ function setMode(mode){
 function manage(){
  if(!selected||A.memoActions.busy())return;
  const found=A.memoSchedule.resolve(selected.ref);if(!found)return A.ui.toast('任务已不存在，请查看历史计时');
- const ref=found.ref,timing=A.memoSchedule.timing(ref),session=timing.session;
- const attrs=' data-schedule-ref="'+A.store.esc(JSON.stringify(ref))+'"';
- const end=session&&session.status!=='ended'?'<button type="button" class="btn" data-schedule-command="end"'+attrs+'>结束计时</button>':'';
- const m=A.ui.openModal('计时管理 · '+found.task.text,'<p>'+A.store.esc(found.task.text)+'</p><p>'+(selected.status==='waiting'?(session?.status==='ended'?'上次已结束 · 待开始':'待开始'):session?.status==='running'?'正在计时':'已暂停')+' · 累计 '+clock(timing.totalMs)+'</p><button type="button" class="btn btn-primary" data-schedule-command="'+(session?.status==='running'?'pause':'start')+'" data-queue-start="'+(selected.status==='waiting'||!!A.memoWorkspace?.execHas(ref))+'"'+attrs+'>'+(session?.status==='running'?'暂停计时':session?.status==='paused'?'继续计时':'开始计时')+'</button>'+end+'<div class="float-task-actions"><button class="btn" data-float-task>任务与备注</button><button class="btn btn-primary" data-float-complete>完成任务</button></div>','<button class="btn" data-act="close">关闭</button>');
- m.classList.add('float-management-modal');
- A.ui.bindActions({close:()=>A.ui.closeModal()});
- m.querySelector('[data-float-task]').onclick=()=>{A.ui.closeModal();if(ref.kind==='checkin')A.memoActions.checkin(ref.id,ref.day);else A.memoWorkspace.editor(ref);};
- m.querySelector('[data-float-complete]').onclick=()=>{A.ui.closeModal();A.memoWorkspace.complete(ref);};
+ return A.memoWorkspace.complete(found.ref);
 }
 const clock = ms => { const s = Math.floor(Math.max(0, ms) / 1000); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
 // Anchor to the visible viewport, including when a mobile keyboard reduces it.

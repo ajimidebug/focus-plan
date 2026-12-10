@@ -59,7 +59,7 @@ async function run(){
    check(footer.height>=43.9&&footer.width>=footer.footer*.4&&footer.width<=footer.footer*.55,'paired prominent timer '+width+': '+JSON.stringify(footer));
    check(footer.bottom<=height,'timer visible immediately '+width);
    check(await page.locator('.modal-body').evaluate(e=>e.clientHeight>=60),'body retains a reachable scroll area '+width);
-   await page.locator('#memo-action-text').fill('保留用户修改的完成说明\n'+('正文内容\n'.repeat(30)));
+   if(await page.locator('.action-passage:not([open]) summary').count())await page.locator('.action-passage:not([open]) summary').click();await page.locator('#memo-action-text').fill('保留用户修改的完成说明\n'+('正文内容\n'.repeat(30)));
    await page.clock.runFor(40);
    const beforeScroll=await page.locator('#ma-timer').boundingBox();
    await page.locator('.modal-body').evaluate(e=>e.scrollTop=e.scrollHeight);

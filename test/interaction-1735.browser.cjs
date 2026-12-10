@@ -50,7 +50,7 @@ async function run(){
    const footerFill=page.locator('#mw-live .float-meter-fill'),floatTrack=page.locator('#mw-live .float-meter-track');
    check(await page.locator('.task-action-modal .float-meter-track,#ma-timer-state').count()===0,'dialog has no timer meter or summary '+width);
    check(await floatTrack.getAttribute('role')==='progressbar','floating ruler starts in expected mode '+width);
-   await page.locator('#memo-action-text').fill('计时期间保留草稿');
+   if(await page.locator('.action-passage:not([open]) summary').count())await page.locator('.action-passage:not([open]) summary').click();await page.locator('#memo-action-text').fill('计时期间保留草稿');
    await page.clock.runFor(2100);await page.evaluate(()=>App.memoSchedule.tick());
    check(await page.locator('#mw-live').getAttribute('data-meter-state')==='overtime','float automatically crosses threshold '+width);
    check(/暂停计时/.test(await page.locator('#ma-timer').innerText()),'dialog timer button remains current '+width);

@@ -101,3 +101,10 @@ test('resuming a frozen forecast clips only the old projection and schedules the
  P.pauseCore(a,at+70*min);P.endExecutionCore(refs[0],at+90*min);
  assert.equal(P.smartPlans(day,at+90*min).at(-1).end,at+70*min);assert.equal(P.elapsed(a,at+90*min),40*min);
 });
+
+test('timeline labels avoid overlap and group dense labels without changing physical intervals',async()=>{
+ const {P}=await setup();const events=Array.from({length:20},(_,i)=>({id:String(i),start:100+i/10,end:100.05+i/10,realEnd:100.05+i/10}));
+ const before=JSON.stringify(events);for(const slots of [1,2]){const placements=P.timelineLabels(events,0,200,1.2,slots),visible=Array.from(placements.values()).filter(Boolean);assert.equal(placements.size,events.length);assert.equal(visible.flatMap(x=>Array.from(x.entries)).length,events.length);assert(visible.some(x=>x.entries.length>1));for(const a of visible){assert(a.y>=0&&a.y+26<=240);for(const b of visible)if(a!==b&&a.col===b.col)assert(a.y+29<=b.y||b.y+29<=a.y);}}
+ assert.equal(JSON.stringify(events),before);
+ const separated=P.timelineLabels([{id:'start',start:0,end:1},{id:'end',start:199,end:200}],0,200,1.2,1);assert.equal(separated.get('start').y,0);assert.equal(separated.get('end').y,214);
+});

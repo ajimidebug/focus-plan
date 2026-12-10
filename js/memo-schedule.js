@@ -334,6 +334,20 @@
     sorted.forEach(e=>{if(group.length&&e.start>=end){groups.push(group);group=[];end=-Infinity;}group.push(e);end=Math.max(end,e.layoutEnd);});if(group.length)groups.push(group);
     return groups.flatMap(g=>{const placed=columns(g.map(e=>Object.assign({},e,{end:e.layoutEnd})));if((markers&&g.length>1)||placed[0]?.columns>limit){return [{...g[0],end:Math.max(...g.map(x=>x.end)),realEnd:Math.max(...g.map(x=>x.realEnd)),column:0,columns:1,members:g.map(({layoutEnd,...e})=>e),live:null,title:(markers?'完成 ':'重叠 ')+g.length+' 项'}];}return placed.map(e=>({...e,end:g.find(x=>x.id===e.id)?.end??e.end}));});
   }
+  function timelineLabels(events, from, to, scale, slots=1) {
+    const height=(to-from)*scale, labelHeight=Math.min(26,height), gap=3, placed=[], result=new Map();
+    const clamp=y=>Math.max(0,Math.min(height-labelHeight,y));
+    const fits=(y,col)=>placed.every(p=>p.col!==col||y+labelHeight+gap<=p.y||p.y+labelHeight+gap<=y);
+    for(const e of events.slice().sort((a,b)=>a.start-b.start||a.end-b.end)){
+      const anchor=(e.start-from)*scale;
+      const candidates=[0,-29,29,-58,58].map(offset=>clamp(anchor+offset));
+      let pos=null;
+      for(const y of candidates){for(let col=0;col<slots;col++){if(fits(y,col)){pos={y,col,entries:[e]};break;}}if(pos)break;}
+      if(pos){placed.push(pos);result.set(e.id,pos);}
+      else if(placed.length){const near=placed.reduce((a,b)=>Math.abs(a.y-anchor)<=Math.abs(b.y-anchor)?a:b);near.entries.push(e);result.set(e.id,null);}
+    }
+    return result;
+  }
   async function perform(mutate, retry = false) {
     if (App.memoActions.busy() && !retry) { App.ui.toast('请先重试保存当前操作'); return false; }
     try { if (await App.memoActions.commit(mutate)) { if ($('mw-error')) $('mw-error').textContent = ''; render(); App.tasks?.renderAll(); App.queue?.render(); return true; } }
@@ -598,33 +612,28 @@
       const parts=new Map();actual.sort((a,b)=>a.start-b.start).forEach(e=>{if(!e.taskToken)return;const n=(parts.get(e.taskToken)||0)+1;parts.set(e.taskToken,n);e.part=n;});
       const densityGroups=[];
       function blocks(list, marker = false) {
-        const limit = root.clientWidth < 900 ? 1 : 2;
         const isExecution=!marker&&list===actual;
-        const layout=isExecution||(!marker&&list.some(e=>e.smart))?columns(list.map(e=>({...e}))):denseLayout(list, (marker ? 44 : 50) / f.scale, marker ? 1 : limit, marker);
-        // Text may extend past a short box into the free space before the next label.
-        const labelRoom = new Map();
-        if (isExecution) {
-          const next = new Map();
-          for (const e of layout.slice().reverse()) {
-            const column = e.column + '/' + e.columns;
-            const room = ((next.get(column) ?? f.to) - e.start) * f.scale;
-            labelRoom.set(e.id, Math.max(0, Math.min(26, room)));
-            next.set(column, e.start);
-          }
-        }
+        const layout=columns(list);
+        const laneWidth=(root.clientWidth-40)*(view==='combined'||view==='compare'?(marker ? .2 : .4) : (marker ? .3 : .7));
+        const slots=laneWidth>=240?2:1;
+        const labels=timelineLabels(layout,f.from,f.to,f.scale,slots);
+        const rightBars=!marker&&(view==='compare'?isExecution:!isExecution);
+        const rail=12, labelStart=rightBars?0:rail+2, labelSpan=86/slots;
         return layout.map(e => {
-          const group = e.members ? densityGroups.push(e.members) - 1 : null;
-          const liveStart = e.members?.some(member => member.live != null) ? f.dayMs + e.start * 60000 : e.live;
-          const height = Math.max(2, (e.realEnd - e.start) * f.scale), short = height < 44 || e.type === 'point';
-          const kind = marker ? '完成' : e.smart ? (e.frozen?'智能预计（暂停快照）':'智能预计') : e.planned ? '预计' : e.legacy ? (e.aggregate ? '汇总' : '旧记录') : '计时';
-          const stamp = time(e.originalStart), displayTitle = e.members ? e.members.length + (marker ? '次完成' : '条记录') : e.title;
-          const timeRange = stamp + (marker || e.type === 'point' ? '' : '—' + time(e.originalEnd));
-          const description = kind + ' · ' + timeRange + ' · ' + displayTitle + (e.members ? '；展开查看每条起止时间' : '');
-          const timeLabel = liveStart != null ? stamp + ' 进行中' : e.members && !marker ? '展开查看' : timeRange;
-          const text = '<small>' + esc(timeLabel) + '</small><span>' + esc((e.part ? '第' + e.part + '段 · ' : '') + displayTitle) + '</span>';
-          const content = marker ? text : '<i class="schedule-time-box" aria-hidden="true"></i><span class="schedule-time-label">' + text + '</span>';
-          const labelStyle = isExecution ? ';--time-label-height:' + labelRoom.get(e.id) + 'px' : '';
-          return '<button type="button" class="schedule-block ' + (isExecution?'schedule-execution ':'') + (marker ? 'completion-marker ' : e.legacy ? 'schedule-legacy ' : 'schedule-new ') + (e.planned ? 'schedule-is-plan ' : '') + (e.smart ? 'schedule-smart-plan ' : '') + (e.frozen ? 'schedule-smart-frozen ' : '') + (e.aggregate ? 'schedule-aggregate ' : '') + (e.members ? 'schedule-density-group ' : '') + (e.type === 'point' ? 'schedule-point ' : '') + (short ? 'schedule-short ' : '') + (liveStart != null ? 'schedule-running ' : '') + '" style="top:' + ((e.start-f.from)*f.scale) + 'px;height:' + (marker ? 42 : height) + 'px;left:' + (e.column*100/e.columns) + '%;width:calc(' + (100/e.columns) + '% - 3px)' + labelStyle + '" data-task-token="'+esc(e.taskToken||'')+'" data-sc="' + (group === null ? 'card' : 'density-group') + '" data-density="' + group + '" data-card="' + esc(e.card) + '" title="' + esc(description) + '" aria-label="查看：' + esc(description) + '"' + (liveStart != null ? ' data-live-start="' + liveStart + '"' : '') + '>' + content + '</button>';
+          const placement=labels.get(e.id), members=placement?.entries.length>1?placement.entries:null;
+          const group=members?densityGroups.push(members)-1:null;
+          const height=Math.max(2,(e.realEnd-e.start)*f.scale), short=height<44||e.type==='point';
+          const kind=marker?'完成':e.smart?(e.frozen?'智能预计（暂停快照）':'智能预计'):e.planned?'预计':e.legacy?(e.aggregate?'汇总':'旧记录'):'计时';
+          const stamp=time(e.originalStart), timeRange=stamp+(marker||e.type==='point'?'':'—'+time(e.originalEnd));
+          const description=kind+' · '+timeRange+' · '+e.title+(members?'；另有 '+(members.length-1)+' 条，展开查看':'');
+          const timeLabel=members?'展开 '+members.length+' 条':e.live!=null?stamp+' 进行中':timeRange;
+          const displayTitle=members?members.length+(marker?'次完成':'条记录'):(e.part?'第'+e.part+'段 · ':'')+e.title;
+          const barWidth=rail/e.columns, barX=(rightBars?100-rail:0)+e.column*barWidth;
+          const top=(e.start-f.from)*f.scale;
+          const labelX=placement?labelStart+placement.col*labelSpan:0;
+          const labelStyle=placement?'--label-top:'+(placement.y-top)+'px;--label-left:'+((labelX-barX)/barWidth*100)+'%;--label-width:'+(labelSpan/barWidth*100)+'%':'';
+          const content='<i class="schedule-time-box" aria-hidden="true"></i>'+(placement?'<span class="schedule-time-label" style="'+labelStyle+'"><small>'+esc(timeLabel)+'</small><span>'+esc(displayTitle)+'</span></span>':'<span class="schedule-label-hidden">'+esc(e.title)+'</span>');
+          return '<button type="button" class="schedule-block schedule-packed '+(isExecution?'schedule-execution ':'')+(marker?'completion-marker ':e.legacy?'schedule-legacy ':'schedule-new ')+(e.planned?'schedule-is-plan ':'')+(e.smart?'schedule-smart-plan ':'')+(e.frozen?'schedule-smart-frozen ':'')+(e.aggregate?'schedule-aggregate ':'')+(members?'schedule-density-group ':'')+(e.type==='point'?'schedule-point ':'')+(short?'schedule-short ':'')+(e.live!=null?'schedule-running ':'')+'" style="top:'+top+'px;height:'+height+'px;left:'+barX+'%;width:'+barWidth+'%" data-task-token="'+esc(e.taskToken||'')+'" data-sc="'+(group===null?'card':'density-group')+'" data-density="'+group+'" data-card="'+esc(e.card)+'" title="'+esc(description)+'" aria-label="查看：'+esc(description)+'"'+(e.live!=null?' data-live-start="'+e.live+'"':'')+'>'+content+'</button>';
         }).join('');
       }
       const chart = '<div class="schedule-chart" data-mode="' + view + '" data-range="' + (f.to - f.from === 1440 ? 24 : rangeHours) + '" style="--schedule-hour:' + (60*f.scale) + 'px"><div class="schedule-legend"><span class="schedule-time-heading">时间</span><strong class="schedule-plan-heading">预计</strong><strong class="schedule-actual-heading">计时</strong><strong class="schedule-completion-heading">完成</strong></div><div class="schedule-axis" style="height:' + (f.to - f.from) * f.scale + 'px"><div class="schedule-hours">' + Array.from({ length: Math.floor((f.to - f.from) / 60) + 1 }, (_, i) => { const minute = f.from + i * 60; return '<span style="top:' + i * 60 * f.scale + 'px">' + ((S().data().memoFlow && minute >= 1200 ? '次日' : '') + S().hhmmOf((minute + (S().data().memoFlow ? 240 : 0)) % 1440)) + '</span>'; }).join('') + '</div><div class="schedule-lane schedule-plan-lane" aria-label="预计安排">' + blocks(planned) + '</div><div class="schedule-lane schedule-actual-lane" aria-label="实际计时与来源记录">' + blocks(actual) + '</div><div class="schedule-lane schedule-completion-lane" aria-label="完成时刻">' + blocks(completed, true) + '</div><div id="schedule-now"></div></div></div>';
@@ -731,6 +740,6 @@
     document.addEventListener('visibilitychange', () => { if (!document.hidden) { if (mode) render(); tick(); } }); window.addEventListener('focus-storage', tick);
     if (interval) clearInterval(interval); interval = setInterval(tick, 1000); tick();
   }
-  App.memoSchedule = { invalidate:()=>{summaryCache=null;},meterTiming,meterState,smartPlans,refreshSmartEstimate,estimatedMinutes,planWindow,windowMeter,setDay: day => { if (M().validDate(day)) selectedDay = day; }, init, render, tick, open, rowControls, arrange, resolve, canonical, key, locationKey, timerKey, state, pauseCore, endExecutionCore, startCore, startRef, stopCore, stopRef, pause, savePlan, elapsed, unionMs, execution, executionIndex, executionHTML, columnItems, dayExecutionMs, timing, timingText, columns, find, frame, visibleRecords, detailGroups, denseLayout, sources, unscheduled, busy: () => { try { return state().sessions.some(s => s.status !== 'ended'); } catch (_) { return true; } } };
+  App.memoSchedule = { invalidate:()=>{summaryCache=null;},meterTiming,meterState,smartPlans,refreshSmartEstimate,estimatedMinutes,planWindow,windowMeter,setDay: day => { if (M().validDate(day)) selectedDay = day; }, init, render, tick, open, rowControls, arrange, resolve, canonical, key, locationKey, timerKey, state, pauseCore, endExecutionCore, startCore, startRef, stopCore, stopRef, pause, savePlan, elapsed, unionMs, execution, executionIndex, executionHTML, columnItems, dayExecutionMs, timing, timingText, columns, find, frame, visibleRecords, detailGroups, denseLayout, timelineLabels, sources, unscheduled, busy: () => { try { return state().sessions.some(s => s.status !== 'ended'); } catch (_) { return true; } } };
 })();
 

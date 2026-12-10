@@ -181,26 +181,18 @@
   function execMenu(ref){
     const entry=execEntries().find(e=>{const x=execResolve(e);return x&&execKey(x.ref)===execKey(ref);});
     const found=entry&&execResolve(entry);if(!found)return A.ui.toast('该任务已移出队列');
-    ref=found.ref;
-    const habit=ref.kind==='checkin',session=A.memoSchedule.timing(ref).session,running=session?.status==='running',paused=session?.status==='paused';
-    const attrs=' data-schedule-ref="'+esc(JSON.stringify(ref))+'"';
-    const timing='<button type="button" class="btn mw-timer-action" data-schedule-command="'+(running?'pause':'start')+'" data-queue-start="true"'+(paused?' data-session-id="'+esc(session.id)+'"':'')+attrs+'>'+(running?'暂停计时':paused?'继续计时':'开始计时')+'</button>';
-    const end=running||paused?'<button type="button" class="btn" data-schedule-command="end"'+attrs+'>结束计时</button>':'';
-    const actions=[['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['edit',habit?'调整习惯安排':'编辑任务'],['assign',['task','queue','three'].includes(ref.kind)?'调整安排':''],['skip','跳过任务'],['delete',habit?'':'删除原任务']].filter(x=>x[1]);
-    const modal=A.ui.openModal('队列操作 · '+found.task.text,
-      '<p class="mw-queue-state hint">'+(running?'执行中':paused?'暂停中':'待开始')+' · '+S().fmtDur(A.memoSchedule.timing(ref).totalMs/60000)+'</p><div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger mw-direct-delete':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+end+'</div><p id="mw-exec-menu-error" role="alert"></p>',
-      '<button class="btn" data-act="close">关闭</button>'+timing+'<button type="button" class="btn btn-primary mw-finish-action" data-exec-action="complete">'+(habit?'打卡':'完成任务')+'</button>',{lock:true});
-    modal.classList.add('float-management-modal','mw-queue-action-modal');
-    A.ui.bindActions({close:()=>{if(!A.memoActions.busy())A.ui.closeModal();}});
-    modal.querySelectorAll('[data-exec-action]').forEach(b=>b.onclick=async()=>{
-      if(A.memoActions.busy())return;b.disabled=true;
-      const act=b.dataset.execAction;
-      try{
-        if(['pin','up','down','tail','skip'].includes(act)){if(await execMove(ref,act))A.ui.closeModal();}
-        else {A.ui.closeModal();if(act==='complete')complete(ref);else if(act==='assign')assignmentEditor(ref);else if(habit)A.memoFinance.arrange(ref.id);else if(act==='edit'||['project','daily'].includes(ref.kind))editor(ref);else A.memoActions.deleteTask(ref);}
-      }catch(e){if(modal.isConnected)modal.querySelector('#mw-exec-menu-error').textContent=e.message;else A.ui.toast(e.message);}
-      finally{if(b.isConnected)b.disabled=false;}
-    });
+    return complete(found.ref);
+  }
+  function appendQueueControls(modal,ref,remember){
+    if(!execHas(ref))return;
+    const doc=modal.ownerDocument,details=doc.createElement('details'),summary=doc.createElement('summary'),menu=doc.createElement('div');
+    details.className='mw-queue-controls';summary.textContent='队列操作';menu.className='mw-exec-menu-list';
+    for(const [act,label] of [['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['skip','跳过任务']]){
+      const button=doc.createElement('button');button.type='button';button.className='btn';button.dataset.execAction=act;button.textContent=label;
+      button.onclick=async()=>{if(A.memoActions.busy())return;remember?.();button.disabled=true;try{if(await execMove(ref,act))A.ui.closeModal();}catch(e){modal.querySelector('#memo-action-error').textContent=e.message;}finally{button.disabled=false;}};
+      menu.append(button);
+    }
+    details.append(summary,menu);modal.querySelector('.modal-body').append(details);
   }
   function execTools(){
     A.ui.openModal('执行队列 · 更多','<div class="mw-exec-menu-list"><button class="btn" data-act="search">检索任务</button><button class="btn" data-act="clear">清空队列</button></div>','<button class="btn" data-act="close">关闭</button>');
@@ -838,6 +830,6 @@
     A.memoReview?.init();A.memoRecurrence?.init();
     render();
   }
-  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
+  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, appendQueueControls, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
 })();
 

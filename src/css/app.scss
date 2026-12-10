@@ -616,3 +616,18 @@ body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary
 /* Paused forecast keeps the original extent until the active task changes. */
 .schedule-chart .schedule-smart-frozen .schedule-time-box{border-color:#a86208!important;}
 .mw-estimate-choices .btn[data-minutes="0"]{color:var(--muted);}
+
+/* 175.23: shared task dialog and independently packed timeline labels. */
+.q-dialog .legacy-host .task-action-modal .modal-heading.action-task-title{font-size:20px;font-weight:750;margin:0 0 8px;line-height:1.3;overflow-wrap:anywhere;}
+.task-action-modal .modal-date-context[hidden]{display:none!important;}
+.task-action-modal .mw-exec-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
+.task-action-modal .mw-exec-menu-list .btn{min-height:40px;white-space:normal;}
+.schedule-chart .schedule-block.schedule-packed{min-height:2px!important;padding:0;border:0;background:transparent!important;overflow:visible!important;box-shadow:none;}
+.schedule-chart .schedule-block.schedule-packed::before,.schedule-chart .schedule-block.schedule-packed::after{content:none!important;}
+.schedule-chart .schedule-packed .schedule-time-box{left:0!important;right:auto!important;width:100%;max-width:8px;}
+.schedule-chart .schedule-packed.completion-marker .schedule-time-box{top:-2px;bottom:auto;height:6px;border-color:var(--schedule-complete);background:var(--schedule-complete);}
+.schedule-chart .schedule-block.schedule-packed>.schedule-time-label{position:absolute!important;top:var(--label-top)!important;left:var(--label-left)!important;right:auto!important;width:var(--label-width)!important;max-width:none!important;height:26px!important;max-height:26px!important;min-height:0!important;display:block!important;box-sizing:border-box;padding:0 3px!important;overflow:hidden;white-space:nowrap;background:var(--card);border:0;border-radius:3px;}
+.schedule-chart .schedule-packed .schedule-time-label>span{line-height:14px;}
+.schedule-chart .schedule-packed .schedule-label-hidden{position:absolute;width:1px;height:1px;clip-path:inset(50%);overflow:hidden;}
+.schedule-chart .schedule-packed.schedule-density-group>.schedule-time-label{border:1px dashed var(--muted);}
+.schedule-chart .schedule-packed.schedule-selected .schedule-time-box{outline:2px solid var(--primary);}

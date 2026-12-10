@@ -76,7 +76,7 @@ async function run(){
    await setMinutes(20);check(await meter.getAttribute('role')==='progressbar'&&Number(await meter.getAttribute('aria-valuenow'))===50,'before estimate uses bounded time progress '+width);await setMinutes(52);
    // Commit with an edited note; snapshot must reflect submit-time effective chunks independently.
    await page.evaluate(()=>{App.memoActions.queue('meter');});
-   await page.locator('#memo-action-text').fill('自定义完成说明');
+   if(await page.locator('.action-passage:not([open]) summary').count())await page.locator('.action-passage:not([open]) summary').click();await page.locator('#memo-action-text').fill('自定义完成说明');
    await page.locator('.modal [data-act="commit"]').click();await page.waitForFunction(()=>!document.querySelector('.modal'));
    const completion=await page.evaluate(day=>{const e=App.store.data().memoEvents.find(e=>e.sourceId==='meter'&&e.active);return {snapshot:e.timing,text:App.memoFlow.copyQuote(day).text,note:App.memoCore.read(day).text};},day);
    check(completion.snapshot.segments.length===1&&completion.snapshot.actualMs>=52*60000,'submit stores effective snapshot '+width);

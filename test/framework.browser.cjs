@@ -29,7 +29,7 @@ for(const width of [320,390,1280]){
  await page.getByRole('button',{name:'取消',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
  await page.getByRole('button',{name:/^打开任务：成熟框架验收/}).click();await page.keyboard.press('Escape');await page.locator('.modal').waitFor({state:'detached'});
  await page.getByRole('button',{name:/^打开任务：成熟框架验收/}).click();await page.locator('.q-dialog__backdrop').click({position:{x:2,y:2}});await page.locator('.modal').waitFor({state:'detached'});
- await page.getByRole('button',{name:/^打开任务：成熟框架验收/}).click();await page.getByRole('checkbox',{name:'同时领取前两栏全部完成（必做与理想）奖励'}).uncheck();await page.getByRole('button',{name:'确认完成 · 2026-11-04',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
+ await page.getByRole('button',{name:/^打开任务：成熟框架验收/}).click();await page.locator('.action-passage summary').click();await page.getByRole('checkbox',{name:'同时领取前两栏全部完成（必做与理想）奖励'}).uncheck();await page.getByRole('button',{name:'确认完成 · 2026-11-04',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
  assert.equal(await page.evaluate(()=>App.store.pointsTotal()),1);
  await page.locator('.framework-overview .mw-completed summary').click();await page.getByRole('button',{name:/^打开任务：成熟框架验收/}).click();await page.getByRole('button',{name:'确认取消',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});assert.equal(await page.evaluate(()=>App.store.pointsTotal()),0);
  // 174.3: priority only sorts required; bounty tiers are pure display, with no points created.

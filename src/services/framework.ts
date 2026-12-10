@@ -92,7 +92,7 @@ function openModal(title:string,bodyHTML:string,actionsHTML:string,opts:any={}) 
   modal.addEventListener('focusin',event=>{if(event.target!==modal)lastFocused=event.target as HTMLElement})
   const focusInitial=()=>{
     if(!modal.isConnected||modal.contains(document.activeElement)&&document.activeElement!==modal)return
-    const target=lastFocused?.isConnected?lastFocused:opts.focusDialog?modal:modal.querySelector<HTMLElement>('[autofocus],input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]')||modal
+    const target=lastFocused?.isConnected?lastFocused:opts.focusSelector?(modal.querySelector<HTMLElement>(opts.focusSelector)||modal):opts.focusDialog?modal:modal.querySelector<HTMLElement>('[autofocus],input:not([type=hidden]):not([type=checkbox]):not([type=radio]),textarea,[contenteditable=true]')||modal
     target.focus({preventScroll:true})
   }
   modal.addEventListener('input',()=>{screen.dirtyDialogs=1})

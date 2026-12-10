@@ -31,7 +31,7 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
   check(g.secondary.every(x=>x.height>=44)&&new Set(g.secondary.map(x=>Math.round(x.top))).size<=2,'secondary actions fit in at most two rows '+width);
   check(g.cancelColor!=='rgb(226, 84, 93)'&&g.cancelColor!=='rgb(185, 28, 28)','cancel is neutral '+width);
   check(await page.locator('.task-action-modal [data-task-delete]').isVisible(),'direct delete action exists '+width);check(g.bodyWidth<=g.clientWidth+1,'dialog content fits '+width);
-  check((await page.locator('.modal-date-context').innerText()).includes('2026-10-30'),'date context retained '+width);
+  check(await page.locator('.modal-date-context').isHidden(),'today date banner omitted '+width);
   await page.locator('#ma-remark').fill('四段进度验收');await page.locator('#ma-timer').click();await page.waitForFunction(()=>document.querySelector('#ma-timer')?.textContent.includes('暂停计时')&&!document.querySelector('#ma-timer').disabled);
   g=await geometry();check(Math.abs(g.primary[0].top-g.primary[1].top)<1&&g.primary[0].text.includes('暂停'),'running state stays in primary row '+width);
   await page.locator('#ma-timer').click();await page.waitForFunction(()=>document.querySelector('#ma-timer')?.textContent.includes('继续计时')&&!document.querySelector('#ma-timer').disabled);

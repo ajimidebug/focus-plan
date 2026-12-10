@@ -23,7 +23,7 @@ const server=http.createServer((req,res)=>{
     d.memoExecutionQueue=['nav-a','nav-b','nav-c'].map(id=>({ref:{kind:'task',id,day,list:'ideal'}}));
     A.memoWorkspace.selectQueueCore(d.memoExecutionQueue[0].ref);await A.store.save();A.memoWorkspace.render();
   });
-  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
   await page.locator('.modal').waitFor({state:'detached'});
   await page.locator('#mw-live [data-float-open]').waitFor({state:'visible'});
@@ -33,7 +33,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.modal').waitFor({state:'detached'});
   assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='nav-a'&&s.status==='running')),'cancel direct completion preserves running session');
   await page.locator('#mw-live [data-float-toggle]').click();
-  await page.locator('.float-management-modal [data-schedule-command=end]').click();
+  await page.locator('.task-action-modal [data-schedule-command=end]').click();
   await page.getByRole('button',{name:'确认结束',exact:true}).click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.every(s=>s.status==='ended'));
   const endedTime=await page.evaluate(()=>App.memoSchedule.timing({kind:'task',id:'nav-a',day:'2026-11-13',list:'ideal'}).allMs);
@@ -44,16 +44,16 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.some(x=>x.ref.id==='nav-a')),false);
   assert.equal(await page.evaluate(()=>App.memoSchedule.state().sessions.some(x=>x.ref.id==='nav-b')),false);
   await page.reload();await page.waitForFunction(()=>App?.app?.ready&&document.querySelector('#mw-live')?.dataset.status==='waiting');
-  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
   const original=await page.evaluate(()=>App.memoSchedule.state().sessions.find(s=>s.status==='running').id);
   await page.clock.runFor(1000);
   const floatTitle=page.locator('#mw-live .float-name');
   const runningColor=await page.locator('#mw-live-controls [data-schedule-command=pause]').evaluate(el=>getComputedStyle(el).backgroundColor);
   await page.locator('#mw-live [data-float-toggle]').click();
-  await page.locator('.float-management-modal').waitFor({state:'visible'});
-  await page.locator('.float-management-modal [data-schedule-command=pause]').click();
-  await page.waitForFunction(()=>!document.querySelector('.modal')&&document.querySelector('#mw-live')?.dataset.status==='paused');
+  await page.locator('.task-action-modal').waitFor({state:'visible'});
+  await page.locator('.task-action-modal #ma-timer').click();
+  await page.waitForFunction(()=>!App.memoActions.busy()&&document.querySelector('#mw-live')?.dataset.status==='paused');await page.locator('.task-action-modal [data-act=cancel]').click();await page.locator('.modal').waitFor({state:'detached'});
   const continueButton=page.locator('#mw-live-controls [data-schedule-command=start]');
   assert.equal(await floatTitle.textContent(),'下一项等待开始');
   assert.match(await continueButton.getAttribute('aria-label'),/^继续/);
@@ -69,7 +69,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.float-edge-toggle').click();
   assert.equal(await page.locator('#mw-live.float-collapsed').count(),1);
   assert.equal(await page.evaluate(()=>App.memoSchedule.state().sessions.find(s=>s.status==='running').id),original);
-  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-exec-action=complete]').click();
+  await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal').waitFor({state:'visible'});
   await page.locator('.task-action-modal [data-act=commit]').click();
   await page.waitForFunction(()=>!document.querySelector('.modal')&&document.querySelector('#mw-live')?.dataset.status==='waiting');
   const waiting=await page.locator('#mw-live .float-current').innerText();

@@ -400,13 +400,13 @@
     const sourceTask=spec.kind==='checkin'?(S().data().checkins||[]).find(t=>t.id===spec.id):App.memoSchedule.find(spec);
     if(sourceTask?.text)spec=Object.assign({},spec,{title:sourceTask.text});
     const initialEstimate=sourceTask?.memoEstimatedDays?.[spec.day]??sourceTask?.estimatedMinutes??'';
-    const m = App.ui.openModal('确认' + (spec.kind === 'checkin' ? '打卡' : '完成'),
-      '<p class="action-task-title">'+E(spec.title)+'</p><label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><div class="ma-time-summary" aria-label="用时概览"><div><small>预计</small><strong data-ma-expected>—</strong></div><div><small>已用</small><strong data-ma-used>—</strong></div><div><small data-ma-remaining-label>剩余</small><strong data-ma-remaining>—</strong></div></div><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage" open><summary>完成说明（可编辑）</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
+    const m = App.ui.openModal(spec.title,
+      '<label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><div class="ma-time-summary" aria-label="用时概览"><div><small>预计</small><strong data-ma-expected>—</strong></div><div><small>已用</small><strong data-ma-used>—</strong></div><div><small data-ma-remaining-label>剩余</small><strong data-ma-remaining>—</strong></div></div><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage"><summary>完成说明（可编辑）' + (options.length ? ' · 奖励选项' : '') + '</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
       '<label for="memo-action-text">写入笔记的文段</label><textarea id="memo-action-text" class="memo-action-text"></textarea>' +
       options.map(kind => '<div class="field"><label><input type="checkbox" data-reward="' + kind + '" checked> 同时领取' + (kind === 'base' ? '保底' : '前两栏全部完成（必做与理想）') + '奖励</label><input type="number" min="0" data-reward-points="' + kind + '" value="' + Number(kind === 'base' ? settings.baseRewardPoints : settings.perfectRewardPoints) + '"></div>').join('') +
       '</details><p class="hint" id="memo-action-info"></p><p id="memo-action-error" role="alert"></p>',
-      '<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="commit">确认完成</button>', { lock: true, cancelOnBackdrop: true, focusDialog: true });
-    App.ui.dateContext(m,{day:spec.day||sourceTask?.assignment?.day||day,label:'完成归属',saveSelector:'[data-act=commit]',saveLabel:'确认完成 · ',shortSaveLabel:spec.actionLabel || (spec.kind==='checkin'?'确认打卡':'确认完成')});
+      '<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="commit">确认完成</button>', { lock: true, cancelOnBackdrop: true, focusSelector: '#ma-remark' });
+    App.ui.dateContext(m,{day:spec.day||sourceTask?.assignment?.day||day,label:'任务日期',compact:true,saveSelector:'[data-act=commit]',saveLabel:'确认完成 · ',shortSaveLabel:spec.actionLabel || (spec.kind==='checkin'?'确认打卡':'确认完成')});
     const textarea = m.querySelector('#memo-action-text');
     textarea.value = stamp(at, day) + '【' + label + '】' + spec.title + suffix + (timingSnapshot(spec, Date.parse(at)).text ? '\n' + timingSnapshot(spec, Date.parse(at)).text.replace(/\n$/, '') : '');
     const reviewChoice=App.memoReview?.completionFields(spec,m);
@@ -420,7 +420,7 @@
     let customInput=!!draft?.custom;
     textarea.addEventListener('input',()=>{customInput=true;});
     if(draft){remark.value=draft.remark;textarea.value=draft.text;m.querySelector('#ma-estimate').value=draft.estimate;if(!draft.custom)initialText=draft.text;}
-    App.ui.estimateChoices?.(m.querySelector('#ma-estimate'),m.querySelector('.ma-review-more')||m.querySelector('.action-passage'));
+    App.ui.estimateChoices?.(m.querySelector('#ma-estimate'));
     const remember=()=>completionDrafts.set(draftId,{remark:remark.value,text:textarea.value,custom:textarea.value!==initialText,estimate:m.querySelector('#ma-estimate').value});
     let pendingEdits=false;
     m.addEventListener('input',()=>{pendingEdits=true;});
@@ -428,7 +428,7 @@
     remark.addEventListener('input',()=>{if(textarea.value===initialText){textarea.value=stamp(at,day)+'【'+label+'】'+spec.title+suffix+'\n'+(remark.value.trim()?'本次备注：'+remark.value.trim()+'\n':'')+timingSnapshot(spec,Date.parse(at)).text;initialText=textarea.value;}remember();});textarea.addEventListener('input',remember);m.querySelector('#ma-estimate').addEventListener('input',remember);
     if(['task','queue','three'].includes(spec.kind)){const assign=document.createElement('button');assign.type='button';assign.className='btn';assign.textContent='调整安排';assign.onclick=()=>{if(!App.memoActions.busy()){remember();App.memoWorkspace.assignmentEditor(ref,()=>{const next=Object.assign({},spec,App.memoSchedule.canonical(ref));completionDrafts.set(draftKey(next),completionDrafts.get(draftId));complete(next);});}};m.querySelector('.modal-actions').prepend(assign);}
     const detail=document.createElement('details');detail.className='execution-detail';const title=document.createElement('summary');title.textContent='查看执行时段（确认时更新）';const pre=document.createElement('pre');pre.textContent=timingSnapshot(spec,Date.parse(at)).executionText;detail.append(title,pre);m.querySelector('.action-passage').after(detail);
-    const editButton=document.createElement('button');editButton.type='button';editButton.className='btn';editButton.textContent='编辑任务';editButton.onclick=()=>{if(textarea.value!==initialText||remark.value.trim())return App.ui.toast('请先完成本次记录，再编辑任务');App.memoWorkspace.editor({kind:spec.kind,id:spec.id,day:spec.day,list:spec.list});};if(spec.kind!=='checkin')m.querySelector('.modal-actions').prepend(editButton);
+    const editButton=document.createElement('button');editButton.type='button';editButton.className='btn';editButton.textContent='编辑任务';editButton.onclick=()=>{if(textarea.value!==initialText||remark.value.trim())return App.ui.toast('请先完成本次记录，再编辑任务');App.memoWorkspace.editor({kind:spec.kind,id:spec.id,day:spec.day,list:spec.list});};if(spec.kind!=='checkin')m.querySelector('.modal-actions').prepend(editButton);else {editButton.textContent='调整习惯安排';editButton.onclick=()=>{if(!App.memoActions.busy()){remember();App.memoFinance.arrange(spec.id);}};m.querySelector('.modal-actions').prepend(editButton);}
     if (spec.kind !== 'checkin' && sourceTask?.note?.trim()) {
       const note = document.createElement('details');
       note.className = 'completion-task-note';
@@ -469,12 +469,15 @@
     function timerState(){const t=App.memoSchedule.timing(ref),candidate=t.session,active=candidate?.status!=='ended'?candidate:null;
       timerButton.textContent=active?.status==='running'?'Ⅱ 暂停计时':active?'▶ 继续计时':'▶ 开始计时';
       timerButton.dataset.timerState=active?.status==='running'?'running':active?'paused':'idle';
+      endButton.hidden=!active||timerButton.hidden;
       const expected=Number(m.querySelector('#ma-estimate').value)||0, used=t.totalMs/60000;
       const fmt=n=>Math.round(Math.max(0,n))+' 分';
       const values={'[data-ma-expected]':expected>0?fmt(expected):'—','[data-ma-used]':fmt(used),'[data-ma-remaining]':expected>0?fmt(Math.abs(expected-used)):'—','[data-ma-remaining-label]':expected>0&&used>expected?'超时':'剩余'};
       for(const [selector,value] of Object.entries(values)){const el=m.querySelector(selector);if(el)el.textContent=value;}
       return active;
     }
+    const endButton=m.ownerDocument.createElement('button');endButton.type='button';endButton.className='btn';endButton.textContent='结束计时';endButton.dataset.scheduleCommand='end';endButton.dataset.scheduleRef=JSON.stringify(ref);endButton.hidden=true;m.querySelector('.modal-body').append(endButton);
+    App.memoWorkspace?.appendQueueControls?.(m,ref,remember);
     timerButton.hidden=!!(spec.day&&spec.day!==M().userDay());timerState();m.querySelector('#ma-estimate').addEventListener('input',timerState);
     timerButton.onclick=async()=>{
       if(committing)return;timerButton.disabled=true;
@@ -485,10 +488,10 @@
         }
         if(spec.day&&spec.day!==M().userDay())throw Error('日期已改变，请重新打开');
         const active=timerState(),wasRunning=active?.status==='running';timerButton.textContent='保存中…';
-        if(await transaction(()=>{saveEstimate();if(active?.status==='running')App.memoSchedule.pauseCore(active,Date.now());else App.memoSchedule.startRef(ref);})){
+        if(await transaction(()=>{saveEstimate();if(active?.status==='running')App.memoSchedule.pauseCore(active,Date.now());else {App.memoSchedule.startRef(ref);if(App.memoWorkspace?.execHas(ref))App.memoWorkspace.selectQueueCore(ref);}})){
           m.querySelector('#memo-action-error').textContent='';
           if(!wasRunning&&!pendingEdits){App.ui.closeModal();refresh();App.ui.toast(active?'已继续计时':'计时已开始；其他任务的运行计时会自动暂停');}
-          if(!wasRunning)App.memoWorkspace?.timerStarted(ref,false);
+          if(!wasRunning)App.memoWorkspace?.timerStarted(ref,App.memoWorkspace?.execHas(ref));
           else timerState();
         }else timerState();
       }catch(e){m.querySelector('#memo-action-error').textContent=e.message;if(unsettled)timerButton.textContent='重试保存';else timerState();}
@@ -578,7 +581,7 @@
     },()=>spec.kind==='three'?null:(spec.kind==='queue'?App.memoFlow?.assignment(spec.id)?.day||spec.day:spec.day));
     // Reuse the existing fixed footer and the original handlers. Only the body
     // scrolls, so starting a task stays reachable beneath long completion notes.
-    m.classList.add('task-action-modal');
+    m.classList.add('task-action-modal');m.querySelector('.modal-heading').classList.add('action-task-title');
     const doc=m.ownerDocument,footer=m.querySelector('.modal-actions'),secondary=doc.createElement('div');secondary.className='ma-secondary';
     const finish=m.querySelector('[data-act="commit"]');
     [...footer.children].filter(el=>el!==finish).forEach(el=>secondary.appendChild(el));
@@ -598,8 +601,8 @@
     };
     detail.addEventListener('toggle',()=>{if(detail.open)pre.textContent=timingSnapshot(spec,Date.now()).executionText;});
     m._timerTick();
-    // The dialog itself receives focus; the user chooses which field to edit.
-    m.querySelector('.modal-body').scrollTop=0;
+    // Focus the remark, including when the framework moves the modal into its portal.
+    remark.focus({preventScroll:true});m.querySelector('.modal-body').scrollTop=0;
 
   }
   function cancelEvent(event) {
