@@ -79,11 +79,19 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>App.store.data().days['2026-11-13'].tasks.ideal.find(t=>t.id==='nav-c').done||false),false);
   await page.reload();await page.waitForFunction(()=>App?.app?.ready);assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.length),0);
   await page.evaluate(async()=>{const A=App,day=A.memoCore.userDay();A.app.switchView('tasks');A.memoWorkspace.setDay(day);await A.memoActions.commit(()=>{const tasks=A.store.getDay(day).tasks.ideal;const refs=[];for(let i=0;i<12;i++){const id='dense-'+i;tasks.push({id,text:'队列 '+i});refs.push({kind:'task',id,day,list:'ideal'});}A.store.data().memoExecutionQueue=refs.map(ref=>({ref}));});A.memoWorkspace.render();});
+  const originalQueue=await page.evaluate(()=>App.store.data().memoExecutionQueue.slice());
+  for(const count of [1,4,5,6,7,9,10,12]){
+    await page.evaluate(({queue,count})=>{App.store.data().memoExecutionQueue=queue.slice(0,count);App.memoWorkspace.render();},{queue:originalQueue,count});
+    assert.deepEqual(await page.locator('.mw-exec-column').evaluateAll(cols=>cols.map(c=>c.querySelectorAll('.mw-exec-item').length)),[Math.min(5,count),Math.max(0,Math.min(count,10)-5)],'left column fills first for '+count);
+    assert.deepEqual(await page.locator('.mw-exec-item .mw-exec-info strong').evaluateAll(els=>els.map(e=>Number(e.textContent.split('.')[0]))),Array.from({length:Math.min(count,10)},(_,i)=>i+1));
+  }
   assert.equal(await page.locator('.mw-exec-item').count(),10);
   const cardRects=await page.locator('.mw-exec-item').evaluateAll(els=>els.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
   assert(cardRects[0].x===cardRects[1].x&&cardRects[1].y>cardRects[0].y&&cardRects[5].x>cardRects[0].x&&cardRects[5].y===cardRects[0].y,'two columns follow column-major order');
   assert.deepEqual(await page.locator('.mw-exec-column').evaluateAll(cols=>cols.map(c=>c.querySelectorAll('.mw-exec-item').length)),[5,5]);
   await page.locator('[data-mw=exec-expand]').click();assert.equal(await page.locator('.mw-exec-item').count(),12);
+  assert.deepEqual(await page.locator('.mw-exec-column').evaluateAll(cols=>cols.map(c=>c.querySelectorAll('.mw-exec-item').length)),[5,5,2,0],'expanded queue keeps five-item columns');
+  assert.deepEqual(await page.locator('.mw-exec-item .mw-exec-info strong').evaluateAll(els=>els.map(e=>Number(e.textContent.split('.')[0]))),Array.from({length:12},(_,i)=>i+1));
   // Date navigation follows the task section, not the queue above it.
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   const normal=await page.locator('.task-sticky-date').evaluate(e=>({y:e.getBoundingClientRect().top,header:document.querySelector('.app-topbar').getBoundingClientRect().bottom,queue:document.querySelector('.mw-exec-grid').getBoundingClientRect().bottom}));
