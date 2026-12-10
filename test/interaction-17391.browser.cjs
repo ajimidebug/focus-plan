@@ -27,14 +27,15 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
   await page.waitForTimeout(1500);await page.locator('.task-action-modal').waitFor({state:'visible'});await page.locator('.task-action-modal').evaluate(e=>Promise.all(e.getAnimations({subtree:true}).map(a=>a.finished)));let g=await geometry();
   check(g.primary.length===2&&Math.abs(g.primary[0].top-g.primary[1].top)<1&&g.primary.every(x=>x.height>=44),'primary controls share a row '+width+': '+JSON.stringify(g));
   check(g.primary[1].text==='确认完成','short confirmation label survives date tick '+width);
-  check(g.secondary.some(x=>x.text==='加入队列')&&['保存修改','编辑任务','调整安排','取消'].every(label=>g.secondary.some(x=>x.text===label)),'all management actions retained '+width+': '+JSON.stringify(g));
+  check(g.secondary.some(x=>x.text==='加入队列')&&['保存修改','编辑任务','调整安排','删除任务','取消'].every(label=>g.secondary.some(x=>x.text===label)),'all management actions retained '+width+': '+JSON.stringify(g));
   check(g.secondary.every(x=>x.height>=44)&&new Set(g.secondary.map(x=>Math.round(x.top))).size<=2,'secondary actions fit in at most two rows '+width);
-  check(g.cancelColor==='rgb(226, 84, 93)','cancel has red border '+width);check(g.bodyWidth<=g.clientWidth+1,'dialog content fits '+width);
+  check(g.cancelColor!=='rgb(226, 84, 93)'&&g.cancelColor!=='rgb(185, 28, 28)','cancel is neutral '+width);
+  check(await page.locator('.task-action-modal [data-task-delete]').isVisible(),'direct delete action exists '+width);check(g.bodyWidth<=g.clientWidth+1,'dialog content fits '+width);
   check((await page.locator('.modal-date-context').innerText()).includes('2026-10-30'),'date context retained '+width);
   await page.locator('#ma-remark').fill('四段进度验收');await page.locator('#ma-timer').click();await page.waitForFunction(()=>document.querySelector('#ma-timer')?.textContent.includes('暂停计时')&&!document.querySelector('#ma-timer').disabled);
   g=await geometry();check(Math.abs(g.primary[0].top-g.primary[1].top)<1&&g.primary[0].text.includes('暂停'),'running state stays in primary row '+width);
   await page.locator('#ma-timer').click();await page.waitForFunction(()=>document.querySelector('#ma-timer')?.textContent.includes('继续计时')&&!document.querySelector('#ma-timer').disabled);
-  if(width===320){await page.setViewportSize({width,height:350});await page.waitForFunction(()=>document.querySelector('.modal')?.getBoundingClientRect().bottom<=350);g=await geometry();check(g.primary.every(x=>x.bottom<=350)&&g.secondary.every(x=>x.top>=g.primary[0].bottom),'both rows reachable in short viewport: '+JSON.stringify(g));await page.setViewportSize({width,height:844});}
+  if(width===320){await page.setViewportSize({width,height:350});await page.waitForFunction(()=>document.querySelector('.modal')?.getBoundingClientRect().bottom<=350);g=await geometry();check(g.primary.every(x=>x.bottom<=350)&&g.secondary.every(x=>x.top+x.height<=g.primary[0].top+1),'both rows reachable in short viewport: '+JSON.stringify(g));await page.setViewportSize({width,height:844});}
   await page.locator('.modal [data-act="commit"]').click();await page.getByRole('dialog').waitFor({state:'hidden'});
   let values=await page.evaluate(()=>App.memoFinance.column(App.memoCore.userDay(),'ideal').segments.map(x=>x.count));check(values.join(',')==='2,0,1,1','completion moves the left gray segment into completed category '+width);
   await page.evaluate(async()=>{const e=App.store.data().memoEvents.find(e=>e.active&&e.sourceId==='ideal-late');App.memoActions.undoCore(e.id);await App.store.save();App.memoWorkspace.render();});

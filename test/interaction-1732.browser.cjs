@@ -191,7 +191,9 @@ async function run(){
    check(await page.locator('.modal').getAttribute('data-date-context')==='future','future task highlights whole dialog '+width);
    check((await page.locator('.modal-date-context').innerText()).includes('明天'),'explicit target day '+width);await shot('date');
    const target=await page.evaluate(()=>App.memoCore.shiftDay(App.memoCore.userDay(),1));
-   check((await page.locator('.modal [data-act="save"]').innerText()).includes(target),'save button names target date '+width);
+   check((await page.locator('.modal [data-act="save"]').getAttribute('aria-label')).includes(target),'save button accessible label names target date '+width);
+   check(await page.locator('.modal [data-act="save"]').innerText()==='保存','ordinary save is the main action '+width);
+   check(!await page.locator('.modal [data-act="save-queue"]').isVisible(),'future task is planning only '+width);
    check(!await page.locator('.modal [data-act="save-start"]').isVisible(),'future task cannot start accidentally '+width);
    await page.locator('.modal [data-act="cancel"]').click();
    if(width===320||width===390){
@@ -240,7 +242,7 @@ async function run(){
   const original=await page.locator('.modal-date-context').innerText();check(original.includes('今天'),'pre-boundary form starts today');
   await page.clock.fastForward(20000);
   check((await page.locator('.modal-date-context').innerText()).includes('昨天'),'open form changes relative label after 04:00');
-  check((await page.locator('.modal [data-act="save"]').innerText()).includes('2026-10-27'),'open form retains original date after boundary');
+  check((await page.locator('.modal [data-act="save"]').getAttribute('aria-label')).includes('2026-10-27'),'open form retains original date after boundary');
   check(!await page.locator('.modal [data-act="save-start"]').isVisible(),'cross-boundary save cannot start old-day task');
   check(Number(await page.locator('#float-meter .float-meter-track').getAttribute('aria-valuenow'))===0,'daily estimate resets its scope after 04:00 while session keeps running');
   await page.locator('.modal [data-act="cancel"]').click();

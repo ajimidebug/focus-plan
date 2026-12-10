@@ -83,6 +83,15 @@ const server=http.createServer((req,res)=>{
   const cardRects=await page.locator('.mw-exec-item').evaluateAll(els=>els.slice(0,3).map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
   assert(cardRects[0].x<cardRects[1].x&&cardRects[0].y===cardRects[1].y&&cardRects[2].y>cardRects[0].y,'two columns follow row-major order');
   await page.locator('[data-mw=exec-expand]').click();assert.equal(await page.locator('.mw-exec-item').count(),12);
+  // Date navigation follows the task section, not the queue above it.
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  const normal=await page.locator('.task-sticky-date').evaluate(e=>({y:e.getBoundingClientRect().top,header:document.querySelector('.app-topbar').getBoundingClientRect().bottom,queue:document.querySelector('.mw-exec-grid').getBoundingClientRect().bottom}));
+  assert(normal.y>=normal.queue-1&&normal.y>normal.header+10,'date controls begin below queue');
+  await page.evaluate(()=>{const el=document.querySelector('.task-sticky-date'),header=document.querySelector('.app-topbar');window.scrollTo({top:window.scrollY+el.getBoundingClientRect().top-header.getBoundingClientRect().bottom+150,behavior:'instant'});});
+  await page.waitForFunction(()=>Math.abs(document.querySelector('.task-sticky-date').getBoundingClientRect().top-document.querySelector('.app-topbar').getBoundingClientRect().bottom)<=2);
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
+  await page.waitForFunction(()=>document.querySelector('.task-sticky-date').getBoundingClientRect().top>=document.querySelector('.mw-exec-grid').getBoundingClientRect().bottom-1&&document.querySelector('.task-sticky-date').getBoundingClientRect().top>document.querySelector('.app-topbar').getBoundingClientRect().bottom+10);
+  assert.deepEqual(await page.locator('.mw-date-header button').allTextContents(),['今天','明天','日历']);
   await page.locator('[data-mw=exec-tools]').click();await page.locator('.modal [data-act=clear]').click();await page.locator('.modal [data-act=ok]').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoExecutionQueue.length===0);
   await page.evaluate(async()=>{const A=App,day=A.memoCore.shiftDay(A.memoCore.userDay(),1);await A.memoActions.commit(()=>A.store.getDay(day).tasks.ideal.push({id:'future-warning',text:'未来任务',points:1}));A.memoActions.task('ideal','future-warning',day);});
@@ -91,6 +100,27 @@ const server=http.createServer((req,res)=>{
   assert.equal(await page.evaluate(()=>App.store.data().memoEvents.some(e=>e.sourceId==='future-warning')),false);
   await page.locator('[data-future-cancel]').click();await page.locator('.task-action-modal [data-act=commit]').click();await page.locator('[data-future-confirm]').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoEvents.some(e=>e.sourceId==='future-warning'&&e.active));
+  // Tomorrow's ordinary save must not add a queue entry or a timer.
+  await page.evaluate(()=>{App.memoWorkspace.setDay(App.memoCore.shiftDay(App.memoCore.userDay(),1));App.memoWorkspace.editor(null,'ideal');});
+  assert(await page.locator('[data-act=save-queue]').isHidden());assert(await page.locator('[data-act=save-start]').isHidden());
+  const positions=await page.locator('.mw-editor-footer').evaluate(e=>{const a=e.querySelector('[data-act=cancel]').getBoundingClientRect(),b=e.querySelector('[data-act=save]').getBoundingClientRect();return {cancel:a.toJSON(),save:b.toJSON(),color:getComputedStyle(e.querySelector('[data-act=save]')).backgroundColor};});
+  assert(positions.save.x>positions.cancel.x&&Math.abs(positions.save.y-positions.cancel.y)<1,'ordinary save is bottom right');
+  assert.equal(positions.color,'rgb(40, 93, 138)');
+  await page.locator('#mw-title').fill('明日只做计划');await page.locator('[data-act=save]').click();await page.locator('.modal').waitFor({state:'detached'});
+  const planningRef=await page.evaluate(()=>{const day=App.memoCore.shiftDay(App.memoCore.userDay(),1),task=App.store.getDay(day).tasks.ideal.find(t=>t.text==='明日只做计划');return {kind:'task',id:task.id,day,list:'ideal'};});
+  assert.equal(await page.evaluate(ref=>App.memoWorkspace.execHas(ref),planningRef),false);
+  assert.equal(await page.evaluate(ref=>App.memoSchedule.state().sessions.some(s=>s.ref.id===ref.id),planningRef),false);
+  await page.evaluate(ref=>App.memoWorkspace.complete(ref),planningRef);
+  await page.locator('.task-action-modal [data-task-delete]').click();
+  await page.getByRole('button',{name:'保留任务',exact:true}).click();
+  assert(await page.evaluate(ref=>!!App.memoSchedule.find(ref),planningRef),'cancel leaves task intact');
+  await page.evaluate(ref=>App.memoWorkspace.complete(ref),planningRef);await page.locator('[data-task-delete]').click();
+  await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.waitForFunction(ref=>!App.memoActions.busy()&&!App.memoSchedule.find(ref)&&App.store.data().memoDeleted.some(x=>x.payload.id===ref.id),planningRef);
+  // The already-completed future task can be deleted directly, without undo first.
+  await page.evaluate(()=>App.memoWorkspace.complete({kind:'task',id:'future-warning',day:App.memoCore.shiftDay(App.memoCore.userDay(),1),list:'ideal'}));
+  await page.locator('[data-task-delete]').click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
+  await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoDeleted.some(x=>x.payload.id==='future-warning')&&!App.store.data().memoEvents.some(e=>e.sourceId==='future-warning'&&e.active));
   await page.evaluate(()=>App.app.switchView('memo'));
   for(const [width,height] of [[320,640],[390,844],[550,350]]){
     await page.setViewportSize({width,height});

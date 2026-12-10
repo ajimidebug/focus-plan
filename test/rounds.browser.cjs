@@ -42,6 +42,7 @@ const server=http.createServer((req,res)=>{
    await page.getByRole('button',{name:'添加轮次任务',exact:true}).click();
    assert.equal(await page.locator('#mw-three-round').count(),0);
    assert.equal(await page.locator('[data-act=save-start]').isVisible(),false);
+   assert.equal(await page.locator('[data-act=save-queue]').isVisible(),false);
    await page.locator('#mw-title').fill(title);await save();
   }
   assert.equal(await page.evaluate(()=>App.memoThree.state().tasks.filter(t=>t.roundIndex===1).length),2);
@@ -157,8 +158,8 @@ const server=http.createServer((req,res)=>{
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
    assert(await page.locator('.mw-date-header > button').evaluateAll(buttons=>{
     const bounds=buttons.map(button=>button.getBoundingClientRect());
-    return bounds.length===4&&bounds.every(b=>b.width>=44&&Math.abs(b.width-bounds[0].width)<1&&b.top===bounds[0].top);
-   }),'four date buttons have equal widths and stay on one row at '+width);
+    return bounds.length===3&&bounds.every(b=>b.width>=44&&Math.abs(b.width-bounds[0].width)<1&&b.top===bounds[0].top);
+   }),'three date buttons have equal widths and stay on one row at '+width);
    const headerLayout=await page.locator('.three-round-header').evaluate(header=>{
     const bounds=header.getBoundingClientRect();
     const children=[...header.querySelectorAll('.cal-col-head > span,.three-round-position,.three-round-controls > button')];
@@ -301,6 +302,6 @@ const server=http.createServer((req,res)=>{
   assert.equal(await carried.evaluate(el=>el.open),false);
   assert.match(await carried.locator('summary').innerText(),/（1）/);
   await carryPage.close();
-  assert.deepEqual(errors,[]);console.log('Rounds, four-button layout, priority colors, and saved completion feedback passed');
+  assert.deepEqual(errors,[]);console.log('Rounds, three-button layout, priority colors, and saved completion feedback passed');
  }finally{await browser.close();await new Promise(resolve=>server.close(resolve));}
 })().catch(error=>{console.error(error);server.close();process.exitCode=1;});

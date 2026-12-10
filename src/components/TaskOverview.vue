@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch, nextTick } from 'vue'
+import { computed, ref, watch, nextTick, onMounted, onBeforeUnmount } from 'vue'
 import TaskColumn from './TaskColumn.vue'
 import OverviewTask from './OverviewTask.vue'
 import OverdueTasks from './OverdueTasks.vue'
@@ -26,6 +26,16 @@ function choose(offset:number){const m=A().memoCore;A().memoWorkspace.setDay(m.s
 const monthCalendar=ref<HTMLElement>()
 const month=ref(props.day.slice(0,7)+'-01')
 const calendarOpen=ref(false)
+const stickyTop=ref(48)
+let headerObserver:ResizeObserver|undefined
+onMounted(()=>{
+ const header=document.querySelector('.app-topbar')
+ if(!header)return
+ const measure=()=>{stickyTop.value=Math.max(0,Math.ceil(header.getBoundingClientRect().bottom))}
+ measure()
+ headerObserver=new ResizeObserver(measure);headerObserver.observe(header)
+})
+onBeforeUnmount(()=>headerObserver?.disconnect())
 function monthStep(step:number){
  const date=new Date(month.value+'T12:00:00Z')
  date.setUTCMonth(date.getUTCMonth()+step)
@@ -70,13 +80,12 @@ const columns=computed(()=>{void props.revision;return lists.filter(col=>col.key
 </script>
 <template>
   <section class="mw-overview framework-overview" aria-label="三栏任务概览">
-    <div class="overview-heading" :data-date-context="dateContext">
+    <div class="overview-heading task-sticky-date" :data-date-context="dateContext" :style="{'--task-sticky-top':stickyTop+'px'}">
       <h2><time :datetime="day">{{day.slice(0,4)}}年{{Number(day.slice(5,7))}}月{{Number(day.slice(8))}}日 周{{weekday}}</time></h2>
       <div class="mw-toolbar mw-day-shortcuts mw-date-header" role="group" aria-label="任务日期">
-        <button class="btn" data-mw="yesterday" :aria-pressed="pressed(-1)" @click.stop="choose(-1)">昨天</button>
         <button class="btn" data-mw="today" :aria-pressed="pressed(0)" @click.stop="choose(0)">今天</button>
         <button class="btn" data-mw="tomorrow" :aria-pressed="pressed(1)" @click.stop="choose(1)">明天</button>
-        <button class="btn" type="button" :aria-expanded="calendarOpen" @click="calendarOpen=!calendarOpen">日历</button>
+        <button class="btn" type="button"  :aria-expanded="calendarOpen" :aria-pressed="!pressed(0)&&!pressed(1)" @click="calendarOpen=!calendarOpen">日历</button>
       </div>
       <section v-if="calendarOpen" class="task-date-calendar" aria-label="选择任务日期">
         <div class="task-calendar-nav">

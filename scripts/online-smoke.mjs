@@ -16,7 +16,7 @@ try{
   });
   const toolbar=page.locator('.framework-overview .mw-date-header');
   await toolbar.waitFor();
-  assert.deepEqual(await toolbar.locator('button').allTextContents(),['昨天','今天','明天','日历']);
+  assert.deepEqual(await toolbar.locator('button').allTextContents(),['今天','明天','日历']);
   assert.equal(await page.locator('.three-round-header .three-round-position').isVisible(),true);
   const colors=await page.locator('.framework-overview .overview-task[data-category="required"]').evaluateAll(cards=>cards.map(card=>getComputedStyle(card).borderLeftColor));
   assert.equal(new Set(colors).size,5);

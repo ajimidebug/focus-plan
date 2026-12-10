@@ -385,6 +385,12 @@
   }
   const completionDrafts=new Map();
   const draftKey=spec=>JSON.stringify([spec.kind,spec.id,spec.day||'']);
+  function directDelete(modal,spec,anchor){
+    if(!['task','queue','three'].includes(spec.kind)||!locateTask(spec))return null;
+    const button=modal.ownerDocument.createElement('button');button.type='button';button.className='btn mw-direct-delete';button.textContent='删除任务';
+    button.dataset.taskDelete='true';button.onclick=()=>{if(!committing&&!unsettled)deleteTask(spec);};
+    anchor.append(button);return button;
+  }
   function complete(spec) {
     if (committing || unsettled) { App.ui.toast('请先完成当前操作或重试保存'); return; }
     try{App.memoReview?.assertExecutable(spec);}catch(e){App.ui.toast(e.message);return;}
@@ -461,6 +467,7 @@
     const timerButton=m.querySelector('#ma-timer');
     function timerState(){const t=App.memoSchedule.timing(ref),candidate=t.session,active=candidate?.status!=='ended'?candidate:null;
       timerButton.textContent=active?.status==='running'?'Ⅱ 暂停计时':active?'▶ 继续计时':'▶ 开始计时';
+      timerButton.dataset.timerState=active?.status==='running'?'running':active?'paused':'idle';
       return active;
     }
     timerButton.hidden=!!(spec.day&&spec.day!==M().userDay());timerState();
@@ -570,10 +577,15 @@
     const doc=m.ownerDocument,footer=m.querySelector('.modal-actions'),secondary=doc.createElement('div');secondary.className='ma-secondary';
     const finish=m.querySelector('[data-act="commit"]');
     [...footer.children].filter(el=>el!==finish).forEach(el=>secondary.appendChild(el));
+    const closeButton=secondary.querySelector('[data-act="cancel"]');
+    const deletion=directDelete(m,ref,secondary);
+    if(closeButton)secondary.append(closeButton);
+    if(deletion)deletion.classList.add('ma-delete');
+    timerButton.classList.add('mw-timer-action');finish.classList.add('mw-finish-action');
     const panel=doc.createElement('div');panel.className='ma-timer-panel ma-primary';panel.setAttribute('role','group');panel.setAttribute('aria-label','计时与完成');
     panel.append(timerButton,finish);
     secondary.style.setProperty('--ma-secondary-count',String(Math.min(3,Math.max(1,secondary.children.length))));
-    footer.prepend(panel);footer.append(secondary,m.querySelector('#memo-action-error'));
+    footer.append(secondary,panel,m.querySelector('#memo-action-error'));
     m._timerTick=()=>{
       if(committing||unsettled||timerButton.disabled)return;
       timerState();
@@ -602,6 +614,7 @@
       '<label for="memo-action-text">取消原因（选填）</label><textarea id="memo-action-text" class="memo-action-text" placeholder="留空确认，不新增取消文字"></textarea><p id="memo-action-error" role="alert"></p>',
       '<button class="btn" data-act="cancel">保留完成</button><button class="btn btn-danger" data-act="commit">确认取消</button>', { lock: true });
     bindCommit(m, () => undoCore(event.id, m.querySelector('#memo-action-text').value),event.kind==='checkin'?()=>App.checkin?.focusItem?.(event.sourceId):null);
+    const footer=m.querySelector('.modal-actions'),remove=directDelete(m,{kind:event.kind,id:event.sourceId,day:event.sourceDay,list:event.sourceList},footer);if(remove){footer.prepend(remove);footer.classList.add('mw-completed-actions');}
   }
   function bindCommit(m, mutate, returnFocus, onSaved, futureDate) {
     let approvedDay=null;
@@ -636,6 +649,7 @@
     const entry = d.ledger.slice().reverse().find(l => type && l.type === type && l.taskId === spec.id && l.date === spec.day && !l.memoEventId);
     const m = App.ui.openModal('取消旧记录', '<p>这条记录没有关联笔记，取消后保留原有文字。' + (entry ? '撤回原次积分 ' + entry.points + '。' : '没有可确认关联的积分，账目保留。') + '</p><label>取消原因（选填）</label><textarea id="memo-action-text" class="memo-action-text"></textarea><p id="memo-action-error" role="alert"></p>',
       '<button class="btn" data-act="cancel">保留完成</button><button class="btn btn-danger" data-act="commit">确认取消</button>', { lock: true });
+    const footer=m.querySelector('.modal-actions'),remove=directDelete(m,spec,footer);if(remove){footer.prepend(remove);footer.classList.add('mw-completed-actions');}
     bindCommit(m, () => {
       if (entry) withdrawLedger(l=>l.id===entry.id,'取消旧任务积分');
       if (spec.kind === 'task') { const task = d.days[spec.day].tasks[spec.list].find(t => t.id === spec.id); task.done = false; if (task.summary) task.summary.done = false; }
@@ -658,7 +672,7 @@
   }
   function three(id) {
     const task=App.memoThree.find(id);if(!task)return;
-    if(task.done){const event=latest('three',id);if(event)cancelEvent(event);}
+    if(task.done){const event=latest('three',id);if(event)cancelEvent(event);else {const m=App.ui.openModal('已完成轮次任务','<p>'+E(task.text)+'</p><p class="hint">没有可撤销的完成事件。</p>','<button class="btn" data-act="cancel">关闭</button>');App.ui.bindActions({cancel:App.ui.closeModal});directDelete(m,{kind:'three',id,list:'three'},m.querySelector('.modal-body'));}}
     else complete({kind:'three',id,list:'three',day:M().userDay(),title:task.text});
   }
   function project(id, day = M().userDay(), actionLabel) {

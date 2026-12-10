@@ -184,12 +184,12 @@
     ref=found.ref;
     const habit=ref.kind==='checkin',session=A.memoSchedule.timing(ref).session,running=session?.status==='running',paused=session?.status==='paused';
     const attrs=' data-schedule-ref="'+esc(JSON.stringify(ref))+'"';
-    const timing='<button type="button" class="btn" data-schedule-command="'+(running?'pause':'start')+'" data-queue-start="true"'+(paused?' data-session-id="'+esc(session.id)+'"':'')+attrs+'>'+(running?'暂停计时':paused?'继续计时':'开始计时')+'</button>';
+    const timing='<button type="button" class="btn mw-timer-action" data-schedule-command="'+(running?'pause':'start')+'" data-queue-start="true"'+(paused?' data-session-id="'+esc(session.id)+'"':'')+attrs+'>'+(running?'暂停计时':paused?'继续计时':'开始计时')+'</button>';
     const end=running||paused?'<button type="button" class="btn" data-schedule-command="end"'+attrs+'>结束计时</button>':'';
     const actions=[['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['edit',habit?'调整习惯安排':'编辑任务'],['assign',['task','queue','three'].includes(ref.kind)?'调整安排':''],['skip','跳过任务'],['delete',habit?'':'删除原任务']].filter(x=>x[1]);
     const modal=A.ui.openModal('队列操作 · '+found.task.text,
-      '<p class="hint">'+(running?'执行中':paused?'暂停中':'待开始')+' · '+S().fmtDur(A.memoSchedule.timing(ref).totalMs/60000)+'</p><div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+end+'</div><p id="mw-exec-menu-error" role="alert"></p>',
-      '<button class="btn" data-act="close">关闭</button>'+timing+'<button type="button" class="btn btn-primary" data-exec-action="complete">'+(habit?'打卡':'完成任务')+'</button>',{lock:true});
+      '<p class="hint">'+(running?'执行中':paused?'暂停中':'待开始')+' · '+S().fmtDur(A.memoSchedule.timing(ref).totalMs/60000)+'</p><div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger mw-direct-delete':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+end+'</div><p id="mw-exec-menu-error" role="alert"></p>',
+      '<button class="btn" data-act="close">关闭</button>'+timing+'<button type="button" class="btn btn-primary mw-finish-action" data-exec-action="complete">'+(habit?'打卡':'完成任务')+'</button>',{lock:true});
     modal.classList.add('float-management-modal','mw-queue-action-modal');
     A.ui.bindActions({close:()=>{if(!A.memoActions.busy())A.ui.closeModal();}});
     modal.querySelectorAll('[data-exec-action]').forEach(b=>b.onclick=async()=>{
@@ -623,16 +623,24 @@
       : A.memoThree.byIndex(newRound.index);
     const canStart = () => {
       if (planningOnly || (existing && (existing.archived || doneFor(existing,ref)))) return false;
-      if (!isThree && selectList?.value !== 'three') return day === M().userDay();
+      const today=M().userDay();
+      if(!existing&&day!==today)return false;
+      if (!isThree && selectList?.value !== 'three') return (kind==='queue'?existing?.assignment?.day||day:day) === today;
       const current = A.memoThree.current();
       return existing ? !!current && chosenRound()?.index === current.index : !!newRound && newRound.start <= M().userDay() && newRound.end >= M().userDay();
     };
     immediate.textContent=running?.status==='running'?'保存并返回':running?'保存并继续计时':'保存并立即开始';
-    const canEnqueue=()=>!planningOnly&&!(existing&&(existing.archived||doneFor(existing,ref)||execHas(ref)))&&(!(isThree||selectList?.value==='three')||canStart());
-    A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:isThree?'保存':undefined, saveSelector:'[data-act=save]', canStart, canEnqueue });
-    const footer=m.querySelector('.modal-actions'),secondary=[...(footer?.children||[])].filter(el=>!['cancel','save','save-start','save-queue','assign'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
+    const canEnqueue=()=>canStart()&&!(existing&&execHas(ref));
+    A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:'保存', saveSelector:'[data-act=save]', canStart, canEnqueue });
+    const footer=m.querySelector('.modal-actions'),secondary=[...(footer?.children||[])].filter(el=>!['cancel','save','save-start','save-queue','assign','delete'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
     if(secondary.length){const details=document.createElement('details');details.className='mw-editor-more';details.innerHTML='<summary>更多操作</summary><div class="mw-editor-more-actions"></div>';secondary.forEach(el=>details.lastElementChild.append(el));q('#mw-form-error').before(details);}
-    footer?.classList.add('mw-editor-footer');
+    if(footer){
+      footer.classList.add('mw-editor-footer');
+      const remove=footer.querySelector('[data-act="delete"]');
+      if(remove){remove.textContent=['project','daily'].includes(kind)?'停用项目':'删除任务';remove.classList.add('mw-direct-delete');}
+      const cancel=footer.querySelector('[data-act="cancel"]'),saveButton=footer.querySelector('[data-act="save"]');
+      if(cancel&&saveButton)footer.append(cancel,saveButton);
+    }
     if (existing?.memoRoundAssignment?.mode === 'manual') {
       q('#mw-form-error').insertAdjacentHTML('beforebegin',
         '<label><input type="checkbox" id="mw-round-auto"> 恢复按截止日关联轮次</label>');
