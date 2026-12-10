@@ -566,7 +566,6 @@ body:is([data-theme="dark"],[data-theme="purple"]) .q-dialog .legacy-host .mw-di
 .mw-exec-grid .mw-exec-item[data-current="true"]{box-shadow:inset 3px 0 var(--primary);}
 .mw-estimate-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:4px 0 7px;}
 .mw-estimate-choices .btn{min-width:0;min-height:44px;padding:4px 2px;font-size:13px;border-radius:8px;white-space:nowrap;word-break:normal;overflow-wrap:normal;}
-.mw-estimate-choices .btn[aria-pressed="true"]{background:#285d8a!important;color:white!important;border-color:#285d8a!important;font-weight:700;}
 .ma-time-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 12px;}
 .ma-time-summary>div{background:color-mix(in srgb,var(--primary) 7%,var(--card));border:1px solid var(--line);border-radius:8px;padding:4px 5px;min-width:0;}
 .ma-time-summary small{display:block;color:var(--muted);font-size:11px;}
@@ -613,3 +612,7 @@ body #mw-live.float-collapsed:not(.float-edge){width:min(264px,calc(100vw - 24px
 
 /* Queue controls retain the hit area behind non-interactive timer text. */
 body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary{pointer-events:none;cursor:default;}
+
+/* Paused forecast keeps the original extent until the active task changes. */
+.schedule-chart .schedule-smart-frozen .schedule-time-box{border-color:#a86208!important;}
+.mw-estimate-choices .btn[data-minutes="0"]{color:var(--muted);}

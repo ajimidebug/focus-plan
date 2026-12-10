@@ -150,12 +150,12 @@
   function estimateChoices(input, compactTarget) {
     if(!input?.ownerDocument||!input.parentElement)return;
     const doc=input.ownerDocument,group=doc.createElement('div');group.className='mw-estimate-choices';group.setAttribute('role','group');group.setAttribute('aria-label','快捷预计用时');
-    for(const minutes of [15,30,90,0]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=minutes?String(minutes):'reset';b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes?minutes+'分钟':'reset');if(!minutes)b.title='清空预计用时';b.onclick=()=>{if(input.disabled)return;input.value=minutes?String(minutes):'';input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
-    const update=()=>group.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(Number(input.value)===Number(b.dataset.minutes)));b.disabled=input.disabled;});
+    for(const minutes of [15,30,90,0]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=minutes?'+'+minutes:'reset';b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes?'增加'+minutes+'分钟':'reset');if(!minutes)b.title='清空预计用时';b.onclick=()=>{if(input.disabled)return;const current=Math.max(0,Number(input.value)||0);input.value=minutes?String(Math.min(1440,current+minutes)):'';input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
+    let heading;const update=()=>{const current=Math.max(0,Number(input.value)||0);group.querySelectorAll('button').forEach(b=>{b.disabled=input.disabled;});if(heading)heading.textContent=input.id==='ma-estimate'?'预计用时（分钟）':'预计用时 · '+current+' 分钟';};
     input.addEventListener('input',update);
     const field=input.parentElement;
     if(compactTarget){
-      const heading=doc.createElement('span');heading.className='mw-estimate-caption';heading.textContent='预计用时（分钟）';
+      heading=doc.createElement('span');heading.className='mw-estimate-caption';
       field.before(heading,group);
       let more=compactTarget.matches?.('details')?compactTarget:null;
       if(!more){more=doc.createElement('details');more.className='mw-custom-estimate';const summary=doc.createElement('summary');summary.textContent='更多设置 · 自定义时长';more.append(summary);compactTarget.before(more);}

@@ -62,7 +62,9 @@ test('smart estimate tracks remaining time, pause, switch, resume, explicit edit
  const ranges=(now)=>Array.from(P.smartPlans(day,now),p=>[p.title,(p.start-at)/min,(p.end-at)/min,p.live]);
  assert.deepEqual(ranges(at),[['a',0,120,true]]);
  P.pauseCore(a,at+30*min);
- assert.deepEqual(ranges(at+45*min),[['a',0,30,false]]);
+ assert.deepEqual(ranges(at+45*min),[['a',0,120,false]]);
+ assert.equal(P.smartPlans(day,at+45*min)[0].frozen,true);assert.equal(P.elapsed(a,at+45*min),30*min);
+ await b.S.save();const restored=H.browser({shared:b});await restored.S.load();const rp=H.scheduleHarness(restored).P;assert.equal(rp.smartPlans(day,at+45*min)[0].end,at+120*min);assert.equal(rp.smartPlans(day,at+45*min)[0].frozen,true);
  const other=P.startRef(refs[1],at+45*min);
  assert.deepEqual(ranges(at+45*min),[['a',0,30,false],['b',45,90,true]]);
  P.startRef(refs[0],at+60*min);
@@ -82,8 +84,20 @@ test('smart prediction crosses 04:00 without duplicating actual minutes or fabri
  P.find(refs[0]).estimatedMinutes=30;const a=P.startRef(refs[0],start);
  assert.equal(P.smartPlans(day,start).length,1);assert.equal(P.smartPlans(next,start).length,1);
  assert.equal(P.dayExecutionMs(next,start),0);P.pauseCore(a,start+15*min);
- assert.equal(P.smartPlans(next,start+15*min)[0].end,start+15*min);
+ assert.equal(P.smartPlans(next,start+15*min)[0].end,start+30*min);assert.equal(P.smartPlans(next,start+15*min)[0].frozen,true);
+ P.stopRef(refs[0],start+20*min);assert.equal(P.smartPlans(next,start+20*min)[0].end,start+15*min);
  assert.equal(P.dayExecutionMs(day,start+15*min),10*min);assert.equal(P.dayExecutionMs(next,start+15*min),5*min);
  P.state().sessions.push({id:'old-no-forecast',ref:refs[1],title:'old',status:'ended',chunks:[{start:start-60*min,end:start-50*min}]});
  assert.equal(P.smartPlans(day,start+15*min).length,1);
+});
+
+test('resuming a frozen forecast clips only the old projection and schedules the remaining budget',async()=>{
+ const {P,refs,day}=await setup(),at=Date.parse(day+'T14:00:00+08:00'),min=60000;
+ P.find(refs[0]).estimatedMinutes=120;const a=P.startRef(refs[0],at);
+ P.pauseCore(a,at+30*min);assert.equal(P.smartPlans(day,at+45*min)[0].end,at+120*min);
+ P.startRef(refs[0],at+60*min);const plans=P.smartPlans(day,at+60*min);
+ assert.deepEqual(Array.from(plans,p=>[(p.start-at)/min,(p.end-at)/min,p.live,p.frozen]),[[0,30,false,false],[60,150,true,false]]);
+ assert.equal(P.elapsed(a,at+60*min),30*min);
+ P.pauseCore(a,at+70*min);P.endExecutionCore(refs[0],at+90*min);
+ assert.equal(P.smartPlans(day,at+90*min).at(-1).end,at+70*min);assert.equal(P.elapsed(a,at+90*min),40*min);
 });
