@@ -156,6 +156,14 @@ const server=http.createServer((req,res)=>{
   assert(await page.evaluate(ref=>{const P=App.memoSchedule,p=P.smartPlans(ref.day).find(p=>p.ref.id===ref.id);return p.frozen&&p.end-p.start===120*60000&&P.timing(ref).allMs>=60000&&P.timing(ref).allMs<65000;},smartRef));
   await page.evaluate(async ref=>{const A=App,P=A.memoSchedule;const next={...ref,id:'smart-next'};await A.memoActions.commit(()=>{A.store.getDay(ref.day).tasks.ideal.push({id:next.id,text:'智能预计切换验收',estimatedMinutes:30,points:1});P.startRef(next);});P.render();},smartRef);
   assert(await page.evaluate(ref=>{const P=App.memoSchedule,p=P.smartPlans(ref.day).find(p=>p.ref.id===ref.id);return !p.frozen&&p.end-p.start>=60000&&p.end-p.start<65000&&P.smartPlans(ref.day).some(p=>p.ref.id==='smart-next'&&p.live);},smartRef));
+  // Use the actual shared modal to switch to an unestimated task with unsaved edits.
+  await page.evaluate(async ref=>{const A=App,P=A.memoSchedule,next={...ref,id:'smart-unestimated'};await A.memoActions.commit(()=>{const running=P.timing({...ref,id:'smart-next'}).session;P.pauseCore(running,Date.now());A.store.getDay(ref.day).tasks.ideal.push({id:next.id,text:'无预计切换验收',points:1});});P.render();A.memoWorkspace.complete(next);},smartRef);
+  await page.locator('#ma-estimate').fill('0');
+  await page.locator('#ma-timer').click();
+  await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoSchedule.state().sessions.some(s=>s.ref.id==='smart-unestimated'&&s.status==='running'));
+  await page.waitForFunction(()=>!document.querySelector('.schedule-smart-frozen'));
+  assert(await page.evaluate(ref=>{const P=App.memoSchedule;return !P.smartPlans(ref.day).some(p=>p.frozen||p.ref.id==='smart-unestimated');},smartRef));
+  await page.locator('.task-action-modal [data-act=cancel]').click();
   await page.evaluate(()=>App.app.switchView('memo'));
   await page.locator('#memo-backfill').click();await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoEditor.text().includes('【补记】'));
   assert.equal(await page.locator('#memo-backfill').textContent(),'补记');

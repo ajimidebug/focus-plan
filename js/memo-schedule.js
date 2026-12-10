@@ -261,11 +261,11 @@
     else if(Number.isFinite(chunk.smartEnd)){chunk.smartEnd=Math.min(chunk.smartEnd,now);}
   }
   function smartPlans(day,now=Date.now()){
-    const from=dayStart(day),to=from+86400000,d=state();
+    const from=dayStart(day),to=from+86400000,d=state(),hasRunning=!!active();
     return d.sessions.flatMap(s=>s.chunks.flatMap((c,i)=>{
       if(!Number.isFinite(c.smartStart)||!Number.isFinite(c.smartEnd)||c.smartStart<c.start)return [];
       const live=!!liveChunk(s,i);
-      const frozen=s.status==='paused'&&s.id===d.floatPausedSessionId&&i===s.chunks.length-1&&Number.isFinite(c.end)&&timerSource(s);
+      const frozen=!hasRunning&&s.status==='paused'&&s.id===d.floatPausedSessionId&&i===s.chunks.length-1&&Number.isFinite(c.end)&&timerSource(s);
       const end=live||frozen?c.smartEnd:Math.min(c.smartEnd,effectiveEnd(s,c,i,now));
       if(end<=c.smartStart||end<=from||c.smartStart>=to)return [];
       return [{id:s.id+'-'+i,sessionId:s.id,ref:s.ref,title:s.title,start:c.smartStart,end,live,frozen:!!frozen}];
@@ -273,6 +273,13 @@
   }
   function active() { return state().sessions.find(s => s.status === 'running' && timerSource(s)); }
   function pauseCore(session, now) { summaryCache = null; if (session.status !== 'running') return; const chunk = session.chunks[session.chunks.length - 1]; chunk.end = Math.max(chunk.start, now); session.status = 'paused'; const d=state();d.floatPausedSessionId=session.id;delete d.floatDismissed; }
+  function clearPausedForecast(d) {
+    const paused=d.sessions.find(s=>s.id===d.floatPausedSessionId&&s.status==='paused');
+    const chunk=paused?.chunks.at(-1);
+    if(chunk&&Number.isFinite(chunk.end)&&Number.isFinite(chunk.smartEnd))
+      chunk.smartEnd=Math.min(chunk.smartEnd,chunk.end);
+    delete d.floatPausedSessionId;
+  }
   function startRef(ref, now = Date.now(), itemId = null) {
     ref = canonical(ref);
     if(ref.kind==='three' && !App.memoThree.executable(ref))throw Error('请先把任务移到本轮再开始');
@@ -282,9 +289,10 @@
     const focused=App.memoWorkspace?.currentQueueItem?.();
     if(focused&&key(focused.ref)===key(found.ref))App.memoWorkspace.selectQueueCore(found.ref);
     delete d.floatDismissed;
-    const running = active(); if (running && timerKey(running.ref) === timerKey(found.ref) && (itemId == null || running.itemId === itemId)) return running;
-    if (running) pauseCore(running, now);
-    delete d.floatPausedSessionId;
+    const running = active();
+    clearPausedForecast(d);
+    if (running && timerKey(running.ref) === timerKey(found.ref) && (itemId == null || running.itemId === itemId)) return running;
+    if (running) { pauseCore(running, now); clearPausedForecast(d); }
     let session = d.sessions.slice().reverse().find(s => key(s.ref) === key(found.ref) && s.status === 'paused' && (s.itemId || null) === itemId);
     if (session) { session.status = 'running'; session.chunks.push({ start: now, end: null }); }
     else { session = { id: S().uid(), itemId, ref: clone(found.ref), title: found.task.text, status: 'running', chunks: [{ start: now, end: null }] }; d.sessions.push(session); }

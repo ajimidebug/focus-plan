@@ -108,3 +108,21 @@ test('timeline labels avoid overlap and group dense labels without changing phys
  assert.equal(JSON.stringify(events),before);
  const separated=P.timelineLabels([{id:'start',start:0,end:1},{id:'end',start:199,end:200}],0,200,1.2,1);assert.equal(separated.get('start').y,0);assert.equal(separated.get('end').y,214);
 });
+
+test('switch to a task without an estimate clears the saved forecast without losing paused actual time',async()=>{
+ const {b,P,refs,day}=await setup(),at=Date.parse(day+'T14:00:00+08:00'),min=60000;
+ P.find(refs[0]).estimatedMinutes=120;
+ const a=P.startRef(refs[0],at);P.pauseCore(a,at+10*min);
+ assert.equal(P.smartPlans(day,at+20*min)[0].frozen,true);
+ const next=P.startRef(refs[1],at+20*min);
+ assert.equal(next.status,'running');assert.equal(next.chunks[0].smartEnd,undefined);
+ assert.equal(P.state().floatPausedSessionId,undefined);
+ assert.equal(a.chunks[0].smartEnd,at+10*min);
+ assert.equal(P.elapsed(a,at+25*min),10*min);
+ assert.deepEqual(Array.from(P.smartPlans(day,at+25*min),p=>[p.title,p.end,p.frozen]),[['a',at+10*min,false]]);
+ P.pauseCore(next,at+25*min);P.startRef(refs[0],at+30*min);
+ assert.equal(P.smartPlans(day,at+30*min).at(-1).end,at+140*min);
+ assert.equal(P.smartPlans(day,at+30*min)[0].end,at+10*min);
+ await b.S.save();const c=H.browser({shared:b});await c.S.load();const h=H.scheduleHarness(c);
+ assert.equal(h.P.smartPlans(day,at+30*min)[0].end,at+10*min);
+});
