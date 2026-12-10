@@ -127,6 +127,8 @@ const server=http.createServer((req,res)=>{
   assert.match(await page.locator('.mw-exec-board h2').innerText(),/已选择当前项/,'queue entered sequential mode');
   await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal').waitFor({state:'visible'});
   assert.equal(await page.locator('.task-action-modal [data-act="commit"]').count(),1,'queue complete reuses confirmation modal');
+  assert.equal(await page.locator('.task-action-modal .mw-estimate-choices').count(),1,'queue has one estimate row');
+  assert.equal(await page.locator('#ma-estimate + .point-presets').count(),0,'queue has no old time increments');
   await page.locator('.task-action-modal [data-act="cancel"]').click();
   await page.locator('.task-action-modal').waitFor({state:'hidden'});
   assert.equal(await page.evaluate(()=>App.memoSchedule.state().sessions.find(s=>s.ref.id==='once-ungrouped')?.status),'running','cancel preserves current timer');

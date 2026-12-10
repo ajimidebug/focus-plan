@@ -326,6 +326,7 @@
       '<input id="ck-note" type="text" value="' + esc(v.note || '') + '" placeholder="比如：分 4 次喝，每次 500ml" /></div>' + mkHTML + '<p id="ck-save-error" role="alert"></p>',
       '<button class="btn btn-primary" data-act="ok">' + (isNew ? '加好' : '保存') + '</button>' +
       '<button class="btn" data-act="cancel">取消</button>', { lock: !!window.__MEMO_MODE });
+    App.ui.estimateChoices?.(modal.querySelector('#ck-estimate'));
     modal.querySelector('#ck-penalty-mode').value = effective.mode;
     const showPenalty = () => {
       const mode = modal.querySelector('#ck-penalty-mode').value;

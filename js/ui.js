@@ -148,7 +148,8 @@
     anchor.after(button);
   }
   function estimateChoices(input, compactTarget) {
-    if(!input?.ownerDocument||!input.parentElement)return;
+    if(!input?.ownerDocument||!input.parentElement||input.dataset.estimateChoices==='1')return;
+    input.dataset.estimateChoices='1';
     const doc=input.ownerDocument,group=doc.createElement('div');group.className='mw-estimate-choices';group.setAttribute('role','group');group.setAttribute('aria-label','快捷预计用时');
     for(const minutes of [15,30,90,0]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=minutes?'+'+minutes:'reset';b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes?'增加'+minutes+'分钟':'reset');if(!minutes)b.title='清空预计用时';b.onclick=()=>{if(input.disabled)return;const current=Math.max(0,Number(input.value)||0);input.value=minutes?String(Math.min(1440,current+minutes)):'';input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
     let heading;const update=()=>{const current=Math.max(0,Number(input.value)||0);group.querySelectorAll('button').forEach(b=>{b.disabled=input.disabled;});if(heading)heading.textContent=input.id==='ma-estimate'?'预计用时（分钟）':'预计用时 · '+current+' 分钟';};

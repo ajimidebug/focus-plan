@@ -4,7 +4,8 @@
   const App = window.App = window.App || {}, S = () => App.store, M = () => App.memoCore;
   const $ = id => document.getElementById(id), esc = value => S().esc(String(value ?? ''));
   let selectedDay, mode = false, interval, view = 'combined', rangeHours = 'overview', keyword = '', showLegacy = true, showHidden = false;
-  let fullDayHeight = null;
+  // Keep all time ranges at a readable, scrollable scale rather than compressing to a viewport.
+  const TIMELINE_SCALE = 72 / 60;
   const clone = x => JSON.parse(JSON.stringify(x));
   function state() {
     const d = S().data();
@@ -401,13 +402,12 @@
   function frame(day, now = Date.now()) {
     const dayMs = dayStart(day);
     if (rangeHours === 'overview' && S().data().memoFlow) {
-      return { dayMs, from: 120, to: 1260, scale: 30 / 60 };
+      return { dayMs, from: 120, to: 1260, scale: TIMELINE_SCALE };
     }
     const focus = focusMinute ?? (day === (S().data().memoFlow ? M().userDay(now) : M().naturalDay(now)) ? (now - dayMs) / 60000 : 720);
     const span = (rangeHours === 'overview' ? 24 : rangeHours) * 60;
     const from = Math.max(0, Math.min(1440 - span, Math.floor((focus - span / 3) / 30) * 30));
-    const height = Math.max(240, Math.min(660, (window.visualViewport?.height || window.innerHeight || 844) - 330));
-    return { dayMs, from, to: from + span, scale: span === 1440 ? (fullDayHeight ?? height) / 1440 : 1.2 };
+    return { dayMs, from, to: from + span, scale: TIMELINE_SCALE };
   }
   function legacyRecords(day) {
     const user = !!S().data().memoFlow, base = dayStart(day), end = base + 86400000;
@@ -698,14 +698,6 @@
         if (act === 'point-group') { const items = pointGroups[Number(b.dataset.group)] || []; App.ui.openModal('同刻任务', items.map(item => '<p>' + esc(item.title) + '</p>').join(''), '<button class="btn" data-act="close">关闭</button>'); App.ui.bindActions({ close: App.ui.closeModal }); return; }
         if (act === 'card') { const card = document.getElementById('schedule-card-' + b.dataset.card); for (let el = card?.parentElement; el && el !== root; el = el.parentElement) if (el.tagName === 'DETAILS') el.open = true; card?.scrollIntoView({ block: 'center', behavior: 'smooth' }); }
       };
-      if(f.to-f.from===1440&&root.getBoundingClientRect().height>0){
-        const graph=root.querySelector('.schedule-chart'),axis=root.querySelector('.schedule-axis');
-        const graphBox=graph.getBoundingClientRect(),axisBox=axis.getBoundingClientRect();
-        const viewportHeight=window.visualViewport?.height||window.innerHeight;
-        const navHeight=document.querySelector('.app-bottom-nav')?.getBoundingClientRect().height||64;
-        const available=Math.max(180,Math.min(660,viewportHeight-navHeight-16-(graphBox.top+window.scrollY)-(graphBox.height-axisBox.height)));
-        if(fullDayHeight===null||Math.abs(fullDayHeight-available)>1){fullDayHeight=available;return render();}
-      }
       tick();
     } catch (e) { root.textContent = e.message; }
   }

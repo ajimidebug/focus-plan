@@ -36,6 +36,10 @@ async function run(){
     await S.save();App.app.switchView('timeline');P.open({day,workspace:true});return day;
    });
    if(process.env.FOCUS_DEBUG)console.log('seeded',width);
+   check(await page.locator('.schedule-axis').evaluate(e=>Math.abs(e.getBoundingClientRect().height-1368)<1),'all-day overview is 19 hours at 72px per hour '+width);
+   await page.locator('#schedule-range').selectOption('24');
+   check(await page.locator('.schedule-axis').evaluate(e=>Math.abs(e.getBoundingClientRect().height-1728)<1),'full day remains scrollable at 72px per hour '+width);
+   check(await page.locator('.schedule-hours>span').evaluateAll(es=>es.length===25&&es.every(e=>getComputedStyle(e).visibility==='visible')),'all hourly ticks visible '+width);
    await page.locator('#schedule-range').selectOption('8');
    check(await page.locator('.schedule-plan-lane .schedule-block:not(.schedule-smart-plan)').count()===1&&await page.locator('.schedule-plan-lane .schedule-smart-plan').count()===1,'manual and smart plans both occupy expected track '+width);
    check(await page.locator('.schedule-actual-lane .schedule-block').count()>=1,'execution track keeps dense records accessible '+width);
