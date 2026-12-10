@@ -40,7 +40,7 @@ const server=http.createServer((req,res)=>{
   });
   await page.getByRole('button',{name:'打开任务：三天内复盘数学错题，7分',exact:true}).click();
   await page.waitForFunction(()=>document.activeElement===document.querySelector('.task-action-modal'));
-  assert(await page.locator('#ma-estimate').evaluate(el=>{
+  assert(await page.locator('.mw-estimate-choices').evaluate(el=>{
    const panel=el.closest('.modal-body'),body=panel.getBoundingClientRect(),field=el.getBoundingClientRect();
    return panel.scrollTop===0 && field.top>=body.top-1 && field.bottom<=body.bottom+1;
   }),'long task note must not hide the initial estimate field');

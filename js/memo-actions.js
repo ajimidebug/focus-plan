@@ -420,7 +420,7 @@
     let customInput=!!draft?.custom;
     textarea.addEventListener('input',()=>{customInput=true;});
     if(draft){remark.value=draft.remark;textarea.value=draft.text;m.querySelector('#ma-estimate').value=draft.estimate;if(!draft.custom)initialText=draft.text;}
-    App.ui.estimateChoices?.(m.querySelector('#ma-estimate'));
+    App.ui.estimateChoices?.(m.querySelector('#ma-estimate'),m.querySelector('.ma-review-more')||m.querySelector('.action-passage'));
     const remember=()=>completionDrafts.set(draftId,{remark:remark.value,text:textarea.value,custom:textarea.value!==initialText,estimate:m.querySelector('#ma-estimate').value});
     let pendingEdits=false;
     m.addEventListener('input',()=>{pendingEdits=true;});
@@ -436,7 +436,7 @@
       summary.textContent = '任务备注 · ' + sourceTask.note.trim();
       const anchor = document.createElement('span');
       note.append(summary, anchor);
-      remark.after(note);
+      m.querySelector('.ma-time-summary').after(note);
       App.ui.taskNotePreview?.(anchor, sourceTask.note, () => {
         remember();
         App.memoWorkspace.editor({kind:spec.kind,id:spec.id,day:spec.day,list:spec.list},spec.list,true);
@@ -516,7 +516,7 @@
       hint.className = 'hint';
       hint.hidden = true;
       field.append(hint);
-      remark.after(field);
+      m.querySelector('.ma-time-summary').after(field);
       field.onclick = event => {
         const button = event.target.closest('[data-category-choice]');
         if (!button) return;

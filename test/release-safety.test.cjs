@@ -1682,3 +1682,14 @@ test('174.2 schedule window fixes the meter endpoint at the actual deadline',asy
  assert.equal(P.planWindow(noPlanRef,middle),null);
  assert.equal(P.meterState(30*60000,50).state,'expected');
 });
+
+test('supplement uses latest explicit node, ignores future plans and live elapsed, preserves notes and ledger',async()=>{
+ const b=browser();await b.S.load();const {M,P}=flowHarness(b);vm.runInContext(source('js/memo-rest.js'),b.ctx);const R=b.ctx.App.memoRest,day='2026-10-26',now=Date.parse('2026-10-27T02:03:00+08:00'),min=60000;
+ M.write(day,'2310 学习\n次日0130 休息\n');b.S.data().queue=[{id:'backfill',text:'任务'}];
+ const run=P.startRef({kind:'queue',id:'backfill'},now-20*min);P.pauseCore(run,now-10*min);
+ P.savePlan({ref:{kind:'queue',id:'backfill'},day,type:'span',start:now-2*min,end:now+60*min,title:'预计'});
+ assert.equal(R.latestNode(now).start,now-10*min);
+ const before=JSON.stringify(P.state()),ledger=JSON.stringify(b.S.data().ledger),result=R.supplementCore(now);
+ assert.equal(result.day,day);assert.match(M.read(day).text,/【补记】次日01:53—次日02:03 \n$/);assert.equal(JSON.stringify(P.state()),before);assert.equal(JSON.stringify(b.S.data().ledger),ledger);
+ assert.equal(R.latestNode(now+10*min).start,now);R.supplementCore(now+10*min);assert.match(M.read(day).text,/【补记】次日02:03—次日02:13 \n$/);
+});

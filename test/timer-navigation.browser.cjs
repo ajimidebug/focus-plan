@@ -25,6 +25,7 @@ const server=http.createServer((req,res)=>{
   });
   await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
+  assert(await page.locator('#mw-live [data-float-open]').isVisible(),'mini direct completion visible');
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.float-management-modal [data-schedule-command=end]').click();
   await page.getByRole('button',{name:'确认结束',exact:true}).click();
@@ -145,6 +146,8 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(ref=>{const P=App.memoSchedule;P.pauseCore(P.timing(ref).session,Date.now());P.render();},smartRef);
   assert(await page.evaluate(ref=>{const p=App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id);return !p.live&&p.end-p.start>=60000&&p.end-p.start<65000;},smartRef));
   await page.evaluate(()=>App.app.switchView('memo'));
+  await page.locator('#memo-backfill').click();await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoEditor.text().includes('【补记】'));
+  assert.equal(await page.locator('#memo-backfill').textContent(),'补记');
   for(const [width,height] of [[320,640],[390,844],[550,350]]){
     await page.setViewportSize({width,height});
     const before=await page.locator('.memo-toolbar').boundingBox();

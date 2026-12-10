@@ -83,7 +83,7 @@ function update(session, paused = []) {
  const nowDay = A.memoCore.userDay(), daily = ['checkin', 'daily', 'project'].includes(ref.kind);
  const control = root.querySelector('#mw-live-controls [data-schedule-command]');
  if (control) control.setAttribute('aria-label', (session.status==='waiting'?'开始：':session.status==='running'?'暂停：':'继续：') + title);
- toggle.querySelector('.float-name').textContent = (session.status==='waiting'?'待开始 · ':'') + title;
+ toggle.querySelector('.float-name').textContent = (session.status==='waiting'?'待开始 · ':'') + title;toggle.title=title+' · 打开计时与任务管理';
  const projection = A.memoSchedule.meterTiming(ref, session.status==='waiting'?null:session);
  root.querySelector('.float-current').textContent = (daily ? '今日累计 ' : '累计 ') + clock(projection.totalMs);
  root.querySelector('.float-clock').textContent = '本次 ' + clock(projection.currentMs);
@@ -105,7 +105,7 @@ function update(session, paused = []) {
  ['aria-valuemin','aria-valuemax','aria-valuenow'].forEach(name=>track.removeAttribute(name));
  if(bounded){track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(Math.round(fill)));}
  track.style.setProperty('--meter-tick',tick);
- if(over&&folded)root.querySelector('.float-clock').textContent=planned?'已过截止 '+clock(Date.now()-window.end):'超时 '+clock(ms-expected*60000);
+ if(folded)root.querySelector('.float-clock').textContent=planned?(over?'已过截止 '+clock(Date.now()-window.end):'截止 '+meterInfo.timeEnd):valid?(over?'超时 '+clock(ms-expected*60000):'剩余 '+clock(expected*60000-ms)):'本次 '+clock(currentMs);
  const description = detail + (planned?'':'；此前 '+clock(projection.previousMs)+' · 本次 '+clock(currentMs));
  track.setAttribute('aria-valuetext', description);
  track.dataset.totalMs = String(ms);track.dataset.previousMs = String(projection.previousMs);track.dataset.currentMs = String(currentMs);
@@ -119,7 +119,7 @@ function update(session, paused = []) {
  toggle.setAttribute('aria-label', (session.status==='waiting'?'待开始，':session.status==='running'?'计时中，':'已暂停，') + title + '；本次 ' + clock(currentMs) + '；今日 ' + clock(totals.todayMs) + '；' + detail + '；' + '打开计时与任务管理');
  const complete = root.querySelector('[data-float-open]');
  const targetDay = ref.day || task?.assignment?.day;
- complete.textContent = '任务与完成' + (targetDay && targetDay !== nowDay ? ' · ' + targetDay.slice(5) : '');
+ complete.textContent = folded?'✓':'完成任务' + (targetDay && targetDay !== nowDay ? ' · ' + targetDay.slice(5) : '');complete.title='打开任务完成';complete.setAttribute('aria-label','完成任务：'+title);
  complete.disabled = A.memoActions.busy();
 }
 document.addEventListener('focusin', e => { if (e.target?.id === 'memo-editor') update(selected); }, true);
@@ -128,7 +128,9 @@ document.addEventListener('click', e => {
  const mode=e.target.closest('[data-float-mode]');
  if(mode){e.preventDefault();e.stopImmediatePropagation();setMode(mode.dataset.floatMode==='full'&&viewMode==='full'?'mini':mode.dataset.floatMode);return;}
  const b=e.target.closest('[data-float-toggle],[data-float-open],#mw-live .float-summary');
- if(!b)return;e.preventDefault();e.stopImmediatePropagation();manage();
+ if(!b)return;e.preventDefault();e.stopImmediatePropagation();
+  if(b.hasAttribute('data-float-open')){if(selected&&!A.memoActions.busy())A.memoWorkspace.complete(selected.ref);return;}
+  manage();
 },true);
 document.addEventListener('keydown',e=>{if(e.target.matches?.('#mw-live .float-summary')&&['Enter',' '].includes(e.key)){e.preventDefault();manage();return;}if(e.key==='Escape'&&viewMode==='full'&&!document.querySelector('.modal'))setMode('mini');});
 A.memoFloat={update,place,setMode,manage};

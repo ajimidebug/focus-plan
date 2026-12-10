@@ -580,7 +580,7 @@
       q('#mw-title').parentElement.before(action);
     }
     q('#mw-estimate').value = existing?.estimatedMinutes || '';
-    A.ui.estimateChoices?.(q('#mw-estimate'));
+    A.ui.estimateChoices?.(q('#mw-estimate'),q('#mw-form-error'));
     A.memoOrganize?.editor(m,existing,list||ref?.list,ref); A.memoGantt?.editor(m,existing,kind,list||ref?.list);const selectList = q('#mw-list');
     if (selectList) {
       let pointsEdited = false;
