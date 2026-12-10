@@ -401,7 +401,7 @@
     if(sourceTask?.text)spec=Object.assign({},spec,{title:sourceTask.text});
     const initialEstimate=sourceTask?.memoEstimatedDays?.[spec.day]??sourceTask?.estimatedMinutes??'';
     const m = App.ui.openModal('确认' + (spec.kind === 'checkin' ? '打卡' : '完成'),
-      '<p class="action-task-title">'+E(spec.title)+'</p><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage" open><summary>完成说明（可编辑）</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
+      '<p class="action-task-title">'+E(spec.title)+'</p><div class="ma-time-summary" aria-label="用时概览"><div><small>预计</small><strong data-ma-expected>—</strong></div><div><small>已用</small><strong data-ma-used>—</strong></div><div><small data-ma-remaining-label>剩余</small><strong data-ma-remaining>—</strong></div></div><label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage" open><summary>完成说明（可编辑）</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
       '<label for="memo-action-text">写入笔记的文段</label><textarea id="memo-action-text" class="memo-action-text"></textarea>' +
       options.map(kind => '<div class="field"><label><input type="checkbox" data-reward="' + kind + '" checked> 同时领取' + (kind === 'base' ? '保底' : '前两栏全部完成（必做与理想）') + '奖励</label><input type="number" min="0" data-reward-points="' + kind + '" value="' + Number(kind === 'base' ? settings.baseRewardPoints : settings.perfectRewardPoints) + '"></div>').join('') +
       '</details><p class="hint" id="memo-action-info"></p><p id="memo-action-error" role="alert"></p>',
@@ -420,6 +420,7 @@
     let customInput=!!draft?.custom;
     textarea.addEventListener('input',()=>{customInput=true;});
     if(draft){remark.value=draft.remark;textarea.value=draft.text;m.querySelector('#ma-estimate').value=draft.estimate;if(!draft.custom)initialText=draft.text;}
+    App.ui.estimateChoices?.(m.querySelector('#ma-estimate'));
     const remember=()=>completionDrafts.set(draftId,{remark:remark.value,text:textarea.value,custom:textarea.value!==initialText,estimate:m.querySelector('#ma-estimate').value});
     let pendingEdits=false;
     m.addEventListener('input',()=>{pendingEdits=true;});
@@ -463,14 +464,18 @@
       };
       m.querySelector('.modal-actions').prepend(enqueue);
     }
-    function saveEstimate(){const n=Number(m.querySelector('#ma-estimate').value)||0;if(n<0||n>1440)throw Error('预计用时应在0—1440分钟之间');const task=App.memoSchedule.find(ref);if(!task)throw Error('任务已移动或停用');if(['checkin','project','daily'].includes(spec.kind))(task.memoEstimatedDays||(task.memoEstimatedDays={}))[spec.day||M().userDay()]=n;else task.estimatedMinutes=n;}
+    function saveEstimate(){const n=Number(m.querySelector('#ma-estimate').value)||0;if(n<0||n>1440)throw Error('预计用时应在0—1440分钟之间');const task=App.memoSchedule.find(ref);if(!task)throw Error('任务已移动或停用');const old=Number(task.memoEstimatedDays?.[spec.day]??task.estimatedMinutes)||0;if(['checkin','project','daily'].includes(spec.kind))(task.memoEstimatedDays||(task.memoEstimatedDays={}))[spec.day||M().userDay()]=n;else task.estimatedMinutes=n;if(old!==n)App.memoSchedule.refreshSmartEstimate(ref);}
     const timerButton=m.querySelector('#ma-timer');
     function timerState(){const t=App.memoSchedule.timing(ref),candidate=t.session,active=candidate?.status!=='ended'?candidate:null;
       timerButton.textContent=active?.status==='running'?'Ⅱ 暂停计时':active?'▶ 继续计时':'▶ 开始计时';
       timerButton.dataset.timerState=active?.status==='running'?'running':active?'paused':'idle';
+      const expected=Number(m.querySelector('#ma-estimate').value)||0, used=t.totalMs/60000;
+      const fmt=n=>Math.round(Math.max(0,n))+' 分';
+      const values={'[data-ma-expected]':expected>0?fmt(expected):'—','[data-ma-used]':fmt(used),'[data-ma-remaining]':expected>0?fmt(Math.abs(expected-used)):'—','[data-ma-remaining-label]':expected>0&&used>expected?'超时':'剩余'};
+      for(const [selector,value] of Object.entries(values)){const el=m.querySelector(selector);if(el)el.textContent=value;}
       return active;
     }
-    timerButton.hidden=!!(spec.day&&spec.day!==M().userDay());timerState();
+    timerButton.hidden=!!(spec.day&&spec.day!==M().userDay());timerState();m.querySelector('#ma-estimate').addEventListener('input',timerState);
     timerButton.onclick=async()=>{
       if(committing)return;timerButton.disabled=true;
       try{

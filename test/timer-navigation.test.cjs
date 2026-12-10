@@ -53,3 +53,37 @@ test('ending a task outside the queue selects the first queued item without crea
  assert.equal(W.waitingQueue().ref.id,'a');assert.equal(P.state().sessions.length,1);
  assert.equal(P.state().floatDismissed,false);
 });
+
+test('smart estimate tracks remaining time, pause, switch, resume, explicit edits and overrun without writing manual plans',async()=>{
+ const {b,P,refs,day}=await setup(),at=Date.parse(day+'T14:00:00+08:00'),min=60000,task=P.find(refs[0]);
+ task.estimatedMinutes=120;P.find(refs[1]).estimatedMinutes=45;
+ P.savePlan({ref:refs[0],day,type:'span',start:at+180*min,end:at+200*min,title:'manual'});
+ const original=JSON.stringify(P.state().items),a=P.startRef(refs[0],at);
+ const ranges=(now)=>Array.from(P.smartPlans(day,now),p=>[p.title,(p.start-at)/min,(p.end-at)/min,p.live]);
+ assert.deepEqual(ranges(at),[['a',0,120,true]]);
+ P.pauseCore(a,at+30*min);
+ assert.deepEqual(ranges(at+45*min),[['a',0,30,false]]);
+ const other=P.startRef(refs[1],at+45*min);
+ assert.deepEqual(ranges(at+45*min),[['a',0,30,false],['b',45,90,true]]);
+ P.startRef(refs[0],at+60*min);
+ assert.equal(other.status,'paused');
+ assert.deepEqual(ranges(at+60*min),[['a',0,30,false],['b',45,60,false],['a',60,150,true]]);
+ task.estimatedMinutes=90;P.refreshSmartEstimate(refs[0],at+70*min);
+ assert.deepEqual(ranges(at+70*min).at(-1),['a',60,120,true]);
+ assert.deepEqual(ranges(at+130*min).at(-1),['a',60,120,true]);
+ P.stopRef(refs[0],at+135*min);assert.deepEqual(ranges(at+135*min).at(-1),['a',60,120,false]);
+ assert.equal(P.elapsed(a,at+135*min),105*min);assert.equal(JSON.stringify(P.state().items),original);
+ assert.equal(P.state().sessions.length,2);
+ await b.S.save();const c=H.browser({shared:b});await c.S.load();const h=H.scheduleHarness(c);
+ assert.deepEqual(Array.from(h.P.smartPlans(day,at+135*min),p=>[p.title,(p.start-at)/min,(p.end-at)/min,p.live]),ranges(at+135*min));
+});
+test('smart prediction crosses 04:00 without duplicating actual minutes or fabricating old forecasts',async()=>{
+ const {b,P,refs,day}=await setup(),next=b.ctx.App.memoCore.shiftDay(day,1),start=Date.parse(next+'T03:50:00+08:00'),min=60000;
+ P.find(refs[0]).estimatedMinutes=30;const a=P.startRef(refs[0],start);
+ assert.equal(P.smartPlans(day,start).length,1);assert.equal(P.smartPlans(next,start).length,1);
+ assert.equal(P.dayExecutionMs(next,start),0);P.pauseCore(a,start+15*min);
+ assert.equal(P.smartPlans(next,start+15*min)[0].end,start+15*min);
+ assert.equal(P.dayExecutionMs(day,start+15*min),10*min);assert.equal(P.dayExecutionMs(next,start+15*min),5*min);
+ P.state().sessions.push({id:'old-no-forecast',ref:refs[1],title:'old',status:'ended',chunks:[{start:start-60*min,end:start-50*min}]});
+ assert.equal(P.smartPlans(day,start+15*min).length,1);
+});

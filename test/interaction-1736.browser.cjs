@@ -37,12 +37,12 @@ async function run(){
    });
    if(process.env.FOCUS_DEBUG)console.log('seeded',width);
    await page.locator('#schedule-range').selectOption('8');
-   check(await page.locator('.schedule-plan-lane .schedule-block').count()===1,'only explicit plan occupies expected track '+width);
+   check(await page.locator('.schedule-plan-lane .schedule-block:not(.schedule-smart-plan)').count()===1&&await page.locator('.schedule-plan-lane .schedule-smart-plan').count()===1,'manual and smart plans both occupy expected track '+width);
    check(await page.locator('.schedule-actual-lane .schedule-block').count()>=1,'execution track keeps dense records accessible '+width);
    check(await page.locator('.schedule-completion-lane .completion-marker').count()===2,'both completion instants have own track '+width);
    check(await page.locator('.schedule-actual-lane .completion-marker').count()===0,'completion never consumes execution track '+width);
    const tracks=await page.evaluate(()=>{
-    const plan=document.querySelector('.schedule-plan-lane .schedule-block'), actual=[...document.querySelectorAll('.schedule-actual-lane .schedule-block')].find(e=>e.textContent.includes('11:12'));
+    const plan=document.querySelector('.schedule-plan-lane .schedule-block:not(.schedule-smart-plan)'), actual=[...document.querySelectorAll('.schedule-actual-lane .schedule-block')].find(e=>e.textContent.includes('11:12'));
     const box=e=>e.querySelector('.schedule-time-box').getBoundingClientRect();
     const label=e=>e.querySelector('.schedule-time-label').getBoundingClientRect();
     return {time:plan.querySelector('small').textContent, planHeight:box(plan).height, actualHeight:box(actual).height,

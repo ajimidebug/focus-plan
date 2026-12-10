@@ -147,6 +147,13 @@
     button.onclick = edit;
     anchor.after(button);
   }
+  function estimateChoices(input) {
+    if(!input?.ownerDocument||!input.parentElement)return;
+    const doc=input.ownerDocument,group=doc.createElement('div');group.className='mw-estimate-choices';group.setAttribute('role','group');group.setAttribute('aria-label','快捷预计用时');
+    for(const minutes of [15,30,60,90,120]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=String(minutes);b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes+'分钟');b.onclick=()=>{if(input.disabled)return;input.value=String(minutes);input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
+    const update=()=>group.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(Number(input.value)===Number(b.dataset.minutes)));b.disabled=input.disabled;});
+    input.addEventListener('input',update);input.parentElement.after(group);update();
+  }
   function dateContext(modal, options = {}) {
     const M = App.memoCore, doc = modal.ownerDocument, win = doc.defaultView;
     const banner = doc.createElement('div'); banner.className = 'modal-date-context';
@@ -373,7 +380,7 @@
   }
 
   App.ui = {
-    openModal: openModal, closeModal: closeModal, bindActions: bindActions, confirm: confirm, dateContext: dateContext, taskNotePreview: taskNotePreview,
+    openModal: openModal, closeModal: closeModal, bindActions: bindActions, confirm: confirm, dateContext: dateContext, estimateChoices, taskNotePreview: taskNotePreview,
     toast: toast, floatText: floatText, floatAt: floatAt,
     // 弹窗"开在哪个文档"这套：给 tasks.js 用（拆解界面等要按弹窗所在文档查元素）
     query: query, markFloatAction: markFloatAction, willUsePip: willUsePip, uiDoc: uiDoc,

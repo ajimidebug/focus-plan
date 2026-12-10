@@ -80,8 +80,9 @@ const server=http.createServer((req,res)=>{
   await page.reload();await page.waitForFunction(()=>App?.app?.ready);assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.length),0);
   await page.evaluate(async()=>{const A=App,day=A.memoCore.userDay();A.app.switchView('tasks');A.memoWorkspace.setDay(day);await A.memoActions.commit(()=>{const tasks=A.store.getDay(day).tasks.ideal;const refs=[];for(let i=0;i<12;i++){const id='dense-'+i;tasks.push({id,text:'队列 '+i});refs.push({kind:'task',id,day,list:'ideal'});}A.store.data().memoExecutionQueue=refs.map(ref=>({ref}));});A.memoWorkspace.render();});
   assert.equal(await page.locator('.mw-exec-item').count(),10);
-  const cardRects=await page.locator('.mw-exec-item').evaluateAll(els=>els.slice(0,3).map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
-  assert(cardRects[0].x<cardRects[1].x&&cardRects[0].y===cardRects[1].y&&cardRects[2].y>cardRects[0].y,'two columns follow row-major order');
+  const cardRects=await page.locator('.mw-exec-item').evaluateAll(els=>els.map(e=>({x:e.getBoundingClientRect().x,y:e.getBoundingClientRect().y})));
+  assert(cardRects[0].x===cardRects[1].x&&cardRects[1].y>cardRects[0].y&&cardRects[5].x>cardRects[0].x&&cardRects[5].y===cardRects[0].y,'two columns follow column-major order');
+  assert.deepEqual(await page.locator('.mw-exec-column').evaluateAll(cols=>cols.map(c=>c.querySelectorAll('.mw-exec-item').length)),[5,5]);
   await page.locator('[data-mw=exec-expand]').click();assert.equal(await page.locator('.mw-exec-item').count(),12);
   // Date navigation follows the task section, not the queue above it.
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
@@ -121,6 +122,20 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>App.memoWorkspace.complete({kind:'task',id:'future-warning',day:App.memoCore.shiftDay(App.memoCore.userDay(),1),list:'ideal'}));
   await page.locator('[data-task-delete]').click();await page.getByRole('button',{name:'确认删除',exact:true}).click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoDeleted.some(x=>x.payload.id==='future-warning')&&!App.store.data().memoEvents.some(e=>e.sourceId==='future-warning'&&e.active));
+  // Quick estimate, actual start, projected span and pause all use the same saved reference.
+  const smartRef=await page.evaluate(async()=>{const A=App,day=A.memoCore.userDay(),ref={kind:'task',id:'smart-ui',day,list:'ideal'};await A.memoActions.commit(()=>A.store.getDay(day).tasks.ideal.push({id:ref.id,text:'智能预计验收',points:1}));A.memoWorkspace.setDay(day);A.memoWorkspace.complete(ref);return ref;});
+  await page.locator('.task-action-modal [data-minutes="120"]').click();
+  assert.equal(await page.locator('#ma-estimate').inputValue(),'120');
+  assert.equal(await page.locator('[data-ma-expected]').textContent(),'120 分');
+  await page.locator('#ma-timer').click();
+  await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoSchedule.state().sessions.some(s=>s.ref.id==='smart-ui'&&s.status==='running'));
+  await page.locator('.task-action-modal [data-act=cancel]').click();
+  await page.evaluate(()=>{App.app.switchView('timeline');App.memoSchedule.open({day:App.memoCore.userDay(),workspace:true});});
+  await page.locator('.schedule-smart-plan').filter({hasText:'智能预计验收'}).waitFor({state:'visible'});
+  assert.equal(await page.evaluate(ref=>App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).end-App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).start,smartRef),120*60000);
+  await page.clock.runFor(60000);
+  await page.evaluate(ref=>{const P=App.memoSchedule;P.pauseCore(P.timing(ref).session,Date.now());P.render();},smartRef);
+  assert(await page.evaluate(ref=>{const p=App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id);return !p.live&&p.end-p.start>=60000&&p.end-p.start<65000;},smartRef));
   await page.evaluate(()=>App.app.switchView('memo'));
   for(const [width,height] of [[320,640],[390,844],[550,350]]){
     await page.setViewportSize({width,height});
