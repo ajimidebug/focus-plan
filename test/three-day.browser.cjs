@@ -39,13 +39,13 @@ const server=http.createServer((req,res)=>{
    const task=App.memoThree.state().tasks[0];task.note=('长蓝字备注，用来检查输入框可见。\n').repeat(80);
   });
   await page.getByRole('button',{name:'打开任务：三天内复盘数学错题，7分',exact:true}).click();
-  await page.waitForFunction(()=>document.activeElement===document.querySelector('.task-action-modal'));
+  await page.waitForFunction(()=>document.activeElement?.id==='ma-remark');
   assert(await page.locator('.mw-estimate-choices').evaluate(el=>{
    const panel=el.closest('.modal-body'),body=panel.getBoundingClientRect(),field=el.getBoundingClientRect();
    return panel.scrollTop===0 && field.top>=body.top-1 && field.bottom<=body.bottom+1;
   }),'long task note must not hide the initial estimate field');
   await page.locator('#ma-remark').click();
-  assert(await page.locator('#ma-remark').evaluate(el=>document.activeElement===el),'remark remains manually focusable');
+  assert(await page.locator('#ma-remark').evaluate(el=>document.activeElement===el),'remark is focused by default and remains manually focusable');
   assert.equal(await page.locator('.completion-task-note').getAttribute('open'),null);
   await page.locator('.completion-task-note summary').click();
   assert.match(await page.locator('.completion-task-note .task-note-preview').innerText(),/长蓝字备注/);
@@ -59,17 +59,17 @@ const server=http.createServer((req,res)=>{
   });
   const moveFirst=async id=>{
    await page.locator('.mw-exec-item').filter({hasText:id}).locator('[data-mw=exec-menu]').click();
-   await page.getByRole('button',{name:'移到最上方',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
+   await page.locator('.task-action-modal .mw-queue-controls summary').click();await page.getByRole('button',{name:'移到最上方',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
   };
   await moveFirst('其他任务B');await moveFirst('其他任务C');
   assert.deepEqual(await page.locator('.mw-exec-info strong').allTextContents(),['1. 其他任务C','2. 其他任务B','3. 三天内复盘数学错题']);
   assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.some(x=>x.pinned)),false);
-  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
+  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
   await page.locator('#mw-live [data-float-toggle]').click();
-  assert(await page.locator('[data-float-task]').isVisible());await page.locator('[data-float-complete]').click();
+  assert(await page.locator('.task-action-modal #ma-remark').isVisible(),'floating timer directly opens task and remark');
   await page.locator('#ma-remark').fill('本次完成备注');await page.locator('.task-action-modal [data-act=cancel]').click();await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>App.memoThree.state().tasks[0].done),false);
-  await page.locator('#mw-live [data-float-toggle]').click();await page.locator('[data-float-complete]').click();
+  await page.locator('#mw-live [data-float-toggle]').click();await page.locator('.task-action-modal').waitFor({state:'visible'});
   await page.locator('#ma-remark').fill('本次完成备注');await page.locator('.task-action-modal [data-act=commit]').click();await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await page.evaluate(()=>App.memoThree.state().tasks[0].done),true);
   assert.equal(await page.locator('#mw-live').getAttribute('data-status'),'waiting');

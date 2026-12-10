@@ -618,7 +618,8 @@ body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary
 .mw-estimate-choices .btn[data-minutes="0"]{color:var(--muted);}
 
 /* 175.23: shared task dialog and independently packed timeline labels. */
-.q-dialog .legacy-host .task-action-modal .modal-heading.action-task-title{font-size:20px;font-weight:750;margin:0 0 8px;line-height:1.3;overflow-wrap:anywhere;}
+.q-dialog .legacy-host .task-action-modal .modal-heading.action-task-title{font-size:20px;font-weight:750;margin:0 0 8px;line-height:1.3;overflow-wrap:anywhere;max-height:2.6em;overflow-y:auto;overscroll-behavior:contain;flex:0 0 auto;}
+@media(max-height:500px){.q-dialog .legacy-host .task-action-modal .modal-heading.action-task-title{font-size:17px;max-height:1.3em;margin-bottom:4px;}.q-dialog .legacy-host .task-action-modal{padding:10px;}.q-dialog .legacy-host .task-action-modal .modal-body{min-height:60px;}}
 .task-action-modal .modal-date-context[hidden]{display:none!important;}
 .task-action-modal .mw-exec-menu-list{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:5px;}
 .task-action-modal .mw-exec-menu-list .btn{min-height:40px;white-space:normal;}

@@ -36,7 +36,7 @@ const server=http.createServer((req,res)=>{
   await checkTaskNoteCopy(false);
   await page.evaluate(()=>App.memoActions.task('ideal','retain','2026-11-13'));
   await page.locator('#ma-remark').fill('备注A');
-  await page.locator('#memo-action-text').fill('说明B\n第二行');
+  await page.locator('.action-passage summary').click();await page.locator('#memo-action-text').fill('说明B\n第二行');
   await page.locator('.modal [data-act="commit"]').click();
   await page.getByRole('dialog').waitFor({state:'hidden'});
   await checkTaskNoteCopy(true);

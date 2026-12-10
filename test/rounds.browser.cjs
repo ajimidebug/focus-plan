@@ -202,6 +202,7 @@ const server=http.createServer((req,res)=>{
   const requiredColumn=page.locator('.framework-overview [data-overview-list="required"]');
   const requiredTask=(priority)=>requiredColumn.getByRole('button',{name:new RegExp('打开任务：等级测试 '+priority+'，')});
   async function finishRequired(){
+   if(await page.locator('.action-passage:not([open]) summary').count())await page.locator('.action-passage:not([open]) summary').click();
    const bonus=page.locator('.modal input[data-reward=base]');
    if(await bonus.count())await bonus.uncheck();
    const perfect=page.locator('.modal input[data-reward=perfect]');
@@ -218,9 +219,9 @@ const server=http.createServer((req,res)=>{
    });
    await App.memoWorkspace.execAdd({kind:'task',id:'priority-5',day,list:'required'});
   });
-  await page.locator('.mw-exec-item [data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
+  await page.locator('.mw-exec-item [data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
   await page.locator('#mw-live [data-float-toggle]').click();
-  await page.locator('[data-float-complete]').click();await finishRequired();
+  await page.locator('.task-action-modal').waitFor({state:'visible'});await finishRequired();
   await celebration.waitFor({state:'visible'});
   assert.match(await celebration.innerText(),/今日必做已完成/);
   assert.equal(await page.evaluate(()=>App.store.data().ledger.filter(x=>x.type==='reward-base').length),0);
