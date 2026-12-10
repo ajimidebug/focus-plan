@@ -31,7 +31,19 @@ function place() {
  // More-page forms need their heading controls unobstructed while the timer remains reachable.
  // Clamp against the visual viewport, including virtual keyboard and offsetTop.
  const target = taskDetails ? Math.max(baseTop, height * (height < 500 ? .5 : .46)) : baseTop;
- const top = Math.max(12, Math.min(target, height - bottom - 112));
+ let top = Math.max(12, Math.min(target, height - bottom - 112));
+ // Keep queue controls unobstructed whenever there is room below the visible queue.
+ // Recompute against the viewport when the queue changes or the page is scrolled.
+ if(viewMode==='mini'&&document.body.dataset.view==='tasks'){
+   const board=document.querySelector('#mw-today .mw-exec-board'),box=board?.getBoundingClientRect();
+   const room=Math.max(136,root.offsetHeight||0),limit=height-bottom-room;
+   if(box&&box.width>0&&box.bottom>offset&&box.top<offset+height){
+     const below=box.bottom-offset+8;
+     if(below<=limit)top=Math.max(top,below);
+     else if(box.top-offset-room-8>=12)top=Math.min(top,box.top-offset-room-8);
+     else top=Math.max(12,limit);
+   }
+ }
  const placement = (offset + top).toFixed(1) + ':' + Math.max(44, height - top - bottom).toFixed(1);
  if (placement === lastPlacement) return;
  lastPlacement = placement;
@@ -41,6 +53,7 @@ function place() {
 window.visualViewport?.addEventListener('resize', place);
 window.visualViewport?.addEventListener('scroll', place);
 window.addEventListener('resize', place);
+window.addEventListener('scroll', place,{passive:true,capture:true});
 function ensure(root) {
  if (root.querySelector('[data-float-toggle]')) return;
  const toggle = document.createElement('button');
@@ -66,7 +79,7 @@ function update(session, paused = []) {
  selected = session;
  const root = document.getElementById('mw-live'); if (!root) return;
  ensure(root);
- if (!lastPlacement) place();
+ place();
  const memoFocused = document.activeElement?.id === 'memo-editor', folded = viewMode!=='full';
  root.classList.toggle('float-empty', !session);
  root.classList.toggle('float-fullscreen',viewMode==='full');root.classList.toggle('float-edge',viewMode==='edge');root.classList.toggle('float-waiting',session?.status==='waiting');

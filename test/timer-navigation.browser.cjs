@@ -25,7 +25,13 @@ const server=http.createServer((req,res)=>{
   });
   await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
-  assert(await page.locator('#mw-live [data-float-open]').isVisible(),'mini direct completion visible');
+  await page.locator('.modal').waitFor({state:'detached'});
+  await page.locator('#mw-live [data-float-open]').waitFor({state:'visible'});
+  await page.locator('#mw-live [data-float-open]').click();
+  await page.locator('.task-action-modal').waitFor({state:'visible'});
+  await page.locator('.task-action-modal [data-act=cancel]').click();
+  await page.locator('.modal').waitFor({state:'detached'});
+  assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='nav-a'&&s.status==='running')),'cancel direct completion preserves running session');
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.float-management-modal [data-schedule-command=end]').click();
   await page.getByRole('button',{name:'确认结束',exact:true}).click();

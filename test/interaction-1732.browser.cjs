@@ -67,11 +67,11 @@ async function run(){
    }
    const beforeStamp=await page.evaluate(()=>{App.memoEditor.select(2,10);return App.memoEditor.text();});
    await page.locator('#memo-time').click();
-   const stamped=await page.evaluate(()=>({text:App.memoEditor.text(),caret:App.memoEditor.selection(),colors:['memo-time','memo-rest','memo-think'].map(id=>getComputedStyle(document.getElementById(id)).backgroundColor),buttons:[...document.querySelector('.memo-toolbar').children].map(el=>el.id)}));
+   const stamped=await page.evaluate(()=>({text:App.memoEditor.text(),caret:App.memoEditor.selection(),colors:['memo-time','memo-rest','memo-backfill'].map(id=>getComputedStyle(document.getElementById(id)).backgroundColor),buttons:[...document.querySelector('.memo-toolbar').children].map(el=>el.id)}));
    check(stamped.text.startsWith(beforeStamp)&&/^\n(?:次日)?\d{4} $/.test(stamped.text.slice(beforeStamp.length)),'time appends at document tail and preserves selected text '+width);
    check(stamped.caret.start===stamped.text.length&&stamped.caret.end===stamped.text.length,'time leaves collapsed caret after appended space '+width);
-   check(stamped.buttons.join('|')==='memo-time|memo-rest|memo-think|memo-copy-menu','four toolbar actions with full copy under more '+width);
-   check(new Set(stamped.colors).size===3,'time rest and thought use distinct harmonious colors '+width);
+   check(stamped.buttons.join('|')==='memo-time|memo-rest|memo-backfill|memo-copy-menu','four toolbar actions with full copy under more '+width);
+   check(new Set(stamped.colors).size===3,'time rest and supplement use distinct harmonious colors '+width);
    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__toolbarCopy=text;}}}));
    await page.locator('#memo-copy-menu>summary').click();
    check(await page.locator('.memo-popup-layer .memo-copy-options>button').first().getAttribute('id')==='memo-copy-full','full copy is first menu action '+width);
