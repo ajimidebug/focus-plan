@@ -132,15 +132,15 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoDeleted.some(x=>x.payload.id==='future-warning')&&!App.store.data().memoEvents.some(e=>e.sourceId==='future-warning'&&e.active));
   // Quick estimate, actual start, projected span and pause all use the same saved reference.
   const smartRef=await page.evaluate(async()=>{const A=App,day=A.memoCore.userDay(),ref={kind:'task',id:'smart-ui',day,list:'ideal'};await A.memoActions.commit(()=>A.store.getDay(day).tasks.ideal.push({id:ref.id,text:'智能预计验收',points:1}));A.memoWorkspace.setDay(day);A.memoWorkspace.complete(ref);return ref;});
-  await page.locator('.task-action-modal [data-minutes="120"]').click();
-  assert.equal(await page.locator('#ma-estimate').inputValue(),'120');
-  assert.equal(await page.locator('[data-ma-expected]').textContent(),'120 分');
+  await page.locator('.task-action-modal [data-minutes="90"]').click();
+  assert.equal(await page.locator('#ma-estimate').inputValue(),'90');
+  assert.equal(await page.locator('[data-ma-expected]').textContent(),'90 分');
   await page.locator('#ma-timer').click();
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoSchedule.state().sessions.some(s=>s.ref.id==='smart-ui'&&s.status==='running'));
   await page.locator('.task-action-modal [data-act=cancel]').click();
   await page.evaluate(()=>{App.app.switchView('timeline');App.memoSchedule.open({day:App.memoCore.userDay(),workspace:true});});
   await page.locator('.schedule-smart-plan').filter({hasText:'智能预计验收'}).waitFor({state:'visible'});
-  assert.equal(await page.evaluate(ref=>App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).end-App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).start,smartRef),120*60000);
+  assert.equal(await page.evaluate(ref=>App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).end-App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).start,smartRef),90*60000);
   await page.clock.runFor(60000);
   await page.evaluate(ref=>{const P=App.memoSchedule;P.pauseCore(P.timing(ref).session,Date.now());P.render();},smartRef);
   assert(await page.evaluate(ref=>{const p=App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id);return !p.live&&p.end-p.start>=60000&&p.end-p.start<65000;},smartRef));

@@ -564,18 +564,18 @@ body:is([data-theme="dark"],[data-theme="purple"]) .q-dialog .legacy-host .mw-di
 .mw-exec-column{display:flex;flex-direction:column;gap:6px;min-width:0;}
 .mw-exec-grid .mw-exec-open{min-height:54px;text-align:start;}
 .mw-exec-grid .mw-exec-item[data-current="true"]{box-shadow:inset 3px 0 var(--primary);}
-.mw-estimate-choices{display:grid;grid-template-columns:repeat(5,minmax(0,1fr));gap:5px;margin:5px 0 12px;}
-.mw-estimate-choices .btn{min-width:0;min-height:44px;padding:4px 2px;font-size:13px;border-radius:8px;}
+.mw-estimate-choices{display:grid;grid-template-columns:repeat(4,minmax(0,1fr));gap:5px;margin:4px 0 7px;}
+.mw-estimate-choices .btn{min-width:0;min-height:44px;padding:4px 2px;font-size:13px;border-radius:8px;white-space:nowrap;word-break:normal;overflow-wrap:normal;}
 .mw-estimate-choices .btn[aria-pressed="true"]{background:#285d8a!important;color:white!important;border-color:#285d8a!important;font-weight:700;}
 .ma-time-summary{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:6px;margin:8px 0 12px;}
-.ma-time-summary>div{background:color-mix(in srgb,var(--primary) 7%,var(--card));border:1px solid var(--line);border-radius:9px;padding:8px 5px;min-width:0;}
+.ma-time-summary>div{background:color-mix(in srgb,var(--primary) 7%,var(--card));border:1px solid var(--line);border-radius:8px;padding:4px 5px;min-width:0;}
 .ma-time-summary small{display:block;color:var(--muted);font-size:11px;}
-.ma-time-summary strong{display:block;font-size:16px;line-height:1.5;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
+.ma-time-summary strong{display:block;font-size:14px;line-height:1.35;font-variant-numeric:tabular-nums;overflow-wrap:anywhere;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor,.mw-queue-action-modal) .modal-heading{line-height:1.35;overflow-wrap:anywhere;margin-bottom:7px;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor) .modal-body{padding:2px 2px 4px;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor) .modal-body>label{margin-top:9px;font-size:13px;font-weight:600;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor) :is(input,textarea,select){max-width:100%;box-sizing:border-box;}
-.q-dialog .legacy-host .task-action-modal .action-task-title{font-size:17px;font-weight:750;line-height:1.4;margin:5px 0;overflow-wrap:anywhere;}
+.q-dialog .legacy-host .task-action-modal .action-task-title{font-size:17px;font-weight:750;line-height:1.4;margin:5px 0;word-break:normal;overflow-wrap:break-word;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor) .modal-body details{border:1px solid var(--line);border-radius:8px;padding:7px;margin:7px 0;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor) .modal-body summary{min-height:28px;font-size:13px;font-weight:600;cursor:pointer;}
 .q-dialog .legacy-host :is(.task-action-modal,.mw-task-editor,.mw-queue-action-modal) .modal-actions{border-top:1px solid var(--line);padding-top:8px;}

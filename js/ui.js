@@ -150,7 +150,7 @@
   function estimateChoices(input) {
     if(!input?.ownerDocument||!input.parentElement)return;
     const doc=input.ownerDocument,group=doc.createElement('div');group.className='mw-estimate-choices';group.setAttribute('role','group');group.setAttribute('aria-label','快捷预计用时');
-    for(const minutes of [15,30,60,90,120]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=String(minutes);b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes+'分钟');b.onclick=()=>{if(input.disabled)return;input.value=String(minutes);input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
+    for(const minutes of [12,30,90,0]){const b=doc.createElement('button');b.type='button';b.className='btn';b.textContent=minutes?String(minutes):'reset';b.dataset.minutes=String(minutes);b.setAttribute('aria-label',minutes?minutes+'分钟':'reset');if(!minutes)b.title='清空预计用时';b.onclick=()=>{if(input.disabled)return;input.value=minutes?String(minutes):'';input.dispatchEvent(new doc.defaultView.Event('input',{bubbles:true}));};group.append(b);}
     const update=()=>group.querySelectorAll('button').forEach(b=>{b.setAttribute('aria-pressed',String(Number(input.value)===Number(b.dataset.minutes)));b.disabled=input.disabled;});
     input.addEventListener('input',update);input.parentElement.after(group);update();
   }

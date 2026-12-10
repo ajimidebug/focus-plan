@@ -401,18 +401,18 @@
     if(sourceTask?.text)spec=Object.assign({},spec,{title:sourceTask.text});
     const initialEstimate=sourceTask?.memoEstimatedDays?.[spec.day]??sourceTask?.estimatedMinutes??'';
     const m = App.ui.openModal('确认' + (spec.kind === 'checkin' ? '打卡' : '完成'),
-      '<p class="action-task-title">'+E(spec.title)+'</p><div class="ma-time-summary" aria-label="用时概览"><div><small>预计</small><strong data-ma-expected>—</strong></div><div><small>已用</small><strong data-ma-used>—</strong></div><div><small data-ma-remaining-label>剩余</small><strong data-ma-remaining>—</strong></div></div><label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage" open><summary>完成说明（可编辑）</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
+      '<p class="action-task-title">'+E(spec.title)+'</p><label>预计用时（分钟，选填）<input id="ma-estimate" type="number" min="0" max="1440" value="'+E(initialEstimate)+'"></label><label for="ma-remark">本次备注（选填）</label><textarea id="ma-remark" rows="2" placeholder="记录这次完成的情况，可留空"></textarea><div class="ma-time-summary" aria-label="用时概览"><div><small>预计</small><strong data-ma-expected>—</strong></div><div><small>已用</small><strong data-ma-used>—</strong></div><div><small data-ma-remaining-label>剩余</small><strong data-ma-remaining>—</strong></div></div><button class="btn" id="ma-timer" type="button">开始计时</button><details class="action-passage" open><summary>完成说明（可编辑）</summary><p class="hint">时间只表示本次勾选时刻。可补充、改写或清空；清空后仍完成并记积分。</p>' +
       '<label for="memo-action-text">写入笔记的文段</label><textarea id="memo-action-text" class="memo-action-text"></textarea>' +
       options.map(kind => '<div class="field"><label><input type="checkbox" data-reward="' + kind + '" checked> 同时领取' + (kind === 'base' ? '保底' : '前两栏全部完成（必做与理想）') + '奖励</label><input type="number" min="0" data-reward-points="' + kind + '" value="' + Number(kind === 'base' ? settings.baseRewardPoints : settings.perfectRewardPoints) + '"></div>').join('') +
       '</details><p class="hint" id="memo-action-info"></p><p id="memo-action-error" role="alert"></p>',
-      '<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="commit">确认完成</button>', { lock: true, cancelOnBackdrop: true });
+      '<button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="commit">确认完成</button>', { lock: true, cancelOnBackdrop: true, focusDialog: true });
     App.ui.dateContext(m,{day:spec.day||sourceTask?.assignment?.day||day,label:'完成归属',saveSelector:'[data-act=commit]',saveLabel:'确认完成 · ',shortSaveLabel:spec.actionLabel || (spec.kind==='checkin'?'确认打卡':'确认完成')});
     const textarea = m.querySelector('#memo-action-text');
     textarea.value = stamp(at, day) + '【' + label + '】' + spec.title + suffix + (timingSnapshot(spec, Date.parse(at)).text ? '\n' + timingSnapshot(spec, Date.parse(at)).text.replace(/\n$/, '') : '');
     const reviewChoice=App.memoReview?.completionFields(spec,m);
     const reviewTask=App.memoReview?.locate(spec);
-    if(reviewTask){const link=document.createElement('button');link.type='button';link.className='btn';link.textContent='复习历史与安排';link.onclick=()=>{if(textarea.value===initialText&&!m.querySelector('#ma-remark').value.trim()&&!App.memoActions.busy())App.memoReview.manage(reviewTask.series.id);else App.ui.toast('请先完成当前记录');};m.querySelector('.action-task-title').after(link);}
-    else if(App.memoReview&&['task','queue'].includes(spec.kind)){const link=document.createElement('button');link.type='button';link.className='btn';link.textContent='建立间隔复习';link.onclick=()=>{if(!App.memoActions.busy())App.memoReview?.newEditor(spec);};m.querySelector('.action-task-title').after(link);}
+    if(reviewTask){const link=document.createElement('button');link.type='button';link.className='btn';link.textContent='复习历史与安排';link.onclick=()=>{if(textarea.value===initialText&&!m.querySelector('#ma-remark').value.trim()&&!App.memoActions.busy())App.memoReview.manage(reviewTask.series.id);else App.ui.toast('请先完成当前记录');};link.classList.add('ma-review-link');m.querySelector('.action-passage').after(link);}
+    else if(App.memoReview&&['task','queue'].includes(spec.kind)){const link=document.createElement('button');link.type='button';link.className='btn';link.textContent='建立间隔复习';link.onclick=()=>{if(!App.memoActions.busy())App.memoReview?.newEditor(spec);};const more=m.ownerDocument.createElement('details');more.className='ma-review-more';const heading=m.ownerDocument.createElement('summary');heading.textContent='更多设置';more.append(heading,link);m.querySelector('.action-passage').after(more);}
     let initialText=textarea.value;
     const remark=m.querySelector('#ma-remark'),draftId=draftKey(spec);
     const prior=(S().data().memoEvents||[]).slice().reverse().find(e=>!e.active&&e.kind===spec.kind&&e.sourceId===spec.id&&(['queue','three'].includes(spec.kind)||e.sourceDay===spec.day)&&(spec.kind!=='checkin'||e.id===spec.redoEventId));
@@ -598,17 +598,9 @@
     };
     detail.addEventListener('toggle',()=>{if(detail.open)pre.textContent=timingSnapshot(spec,Date.now()).executionText;});
     m._timerTick();
-    function focusRemark(){
-      if (!remark.isConnected || (m.contains(document.activeElement) && document.activeElement !== remark && document.activeElement !== m)) return;
-      remark.focus({preventScroll:true});
-      const body = remark.closest('.modal-body');
-      if (!body) return;
-      const field = remark.getBoundingClientRect(), visible = body.getBoundingClientRect();
-      const bottom = Math.min(visible.bottom, window.visualViewport?.height ?? window.innerHeight);
-      if (field.top < visible.top || field.bottom > bottom) body.scrollTop += field.top - visible.top - 8;
-    }
-    remark.focus({preventScroll:true});
-    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(focusRemark));
+    // The dialog itself receives focus; the user chooses which field to edit.
+    m.querySelector('.modal-body').scrollTop=0;
+
   }
   function cancelEvent(event) {
     if (committing || unsettled) return;
