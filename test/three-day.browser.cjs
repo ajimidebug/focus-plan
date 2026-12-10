@@ -39,11 +39,13 @@ const server=http.createServer((req,res)=>{
    const task=App.memoThree.state().tasks[0];task.note=('长蓝字备注，用来检查输入框可见。\n').repeat(80);
   });
   await page.getByRole('button',{name:'打开任务：三天内复盘数学错题，7分',exact:true}).click();
-  await page.waitForFunction(()=>document.querySelector('#ma-remark')===document.activeElement);
-  assert(await page.locator('#ma-remark').evaluate(el=>{
-   const body=el.closest('.modal-body').getBoundingClientRect(),field=el.getBoundingClientRect();
-   return field.top>=body.top-1 && field.bottom<=body.bottom+1;
-  }));
+  await page.waitForFunction(()=>document.activeElement===document.querySelector('.task-action-modal'));
+  assert(await page.locator('#ma-estimate').evaluate(el=>{
+   const panel=el.closest('.modal-body'),body=panel.getBoundingClientRect(),field=el.getBoundingClientRect();
+   return panel.scrollTop===0 && field.top>=body.top-1 && field.bottom<=body.bottom+1;
+  }),'long task note must not hide the initial estimate field');
+  await page.locator('#ma-remark').click();
+  assert(await page.locator('#ma-remark').evaluate(el=>document.activeElement===el),'remark remains manually focusable');
   assert.equal(await page.locator('.completion-task-note').getAttribute('open'),null);
   await page.locator('.completion-task-note summary').click();
   assert.match(await page.locator('.completion-task-note .task-note-preview').innerText(),/长蓝字备注/);
