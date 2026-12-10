@@ -634,5 +634,5 @@ body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary
 .schedule-chart .schedule-packed.schedule-selected .schedule-time-box{outline:2px solid var(--primary);}
 
 /* All-day timelines now scroll vertically at the same scale as local views. */
-.schedule-chart:is([data-range="24"],[data-range="overview"]) .schedule-hours>span{font-size:11px;line-height:13px;visibility:visible;}
-.schedule-chart[data-range="24"] .schedule-hours>span:nth-child(even){visibility:visible;}
+.legacy-host .schedule-chart:is([data-range="24"],[data-range="overview"]) .schedule-hours>span{font-size:11px;line-height:13px;visibility:visible;}
+.legacy-host .schedule-chart[data-range="24"] .schedule-hours>span:nth-child(even){visibility:visible;}
