@@ -525,7 +525,7 @@
       '<fieldset id="mw-priority-field"'+(showPriority?'':' hidden')+'><legend>必做优先级</legend><div class="mw-priority-options">'+priorityOptions+'</div></fieldset>'+
       '<label for="mw-note-edit">备注（选填）</label><textarea id="mw-note-edit" rows="2"></textarea>' + (!existing && kind === 'task' ? '<fieldset id="mw-repeat-wrap"><legend>重复方式</legend><label><input type="radio" name="mw-repeat" value="once" checked>一次性完成</label><label><input type="radio" name="mw-repeat" value="daily">每日推进</label><label><input type="radio" name="mw-repeat" value="review">间隔复习</label><label><input type="radio" name="mw-repeat" value="cycle">固定周期</label></fieldset>' : '') +
       '<label>预计用时（分钟，选填）<input id="mw-estimate" type="number" min="0" max="1440"></label>' + timingFields() + (existing ? '<p class="hint">这里可追加一段安排；修改已有时间请点卡片上的“修改／追加时间”。</p>' : '') + '<p id="mw-form-error" role="alert"></p>',
-      '<button class="btn" data-act="cancel">取消</button>' + (existing ? '<button class="btn btn-danger" data-act="delete">' + (kind === 'project' || kind === 'daily' ? '停用' : '删除') + '</button>' + (kind === 'task' && ref.list === 'extra' && !reviewLink ? '<button class="btn" data-act="convert">转为每日推进</button>' : '') : '') + '<button class="btn mw-save-queue" data-act="save-queue">保存并入队</button><button class="btn mw-save-start" data-act="save-start">保存并立即开始</button><button class="btn btn-primary" data-act="save">保存</button>', { lock: true, cancelOnBackdrop: true });
+      (existing ? '<button class="btn mw-direct-delete" data-act="delete">' + (kind === 'project' || kind === 'daily' ? '停用项目' : '删除任务') + '</button>' + (kind === 'task' && ref.list === 'extra' && !reviewLink ? '<button class="btn" data-act="convert">转为每日推进</button>' : '') : '') + '<button class="btn mw-save-queue" data-act="save-queue">保存并入队</button><button class="btn mw-save-start" data-act="save-start">保存并立即开始</button><button class="btn" data-act="cancel">取消</button><button class="btn btn-primary" data-act="save">保存</button>', { lock: true, cancelOnBackdrop: true });
 
     m.classList.add('mw-task-editor');
     let initialRoundDay;
@@ -634,13 +634,7 @@
     A.ui.dateContext(m, { day: kind==='queue'?(existing?.assignment?.day||null):(roundActions?threeDay:day), label:isThree||roundActions?'查看日期':undefined, shortSaveLabel:'保存', saveSelector:'[data-act=save]', canStart, canEnqueue });
     const footer=m.querySelector('.modal-actions'),secondary=[...(footer?.children||[])].filter(el=>!['cancel','save','save-start','save-queue','assign','delete'].includes(el.dataset.act)&&el.textContent.trim()!=='调整安排');
     if(secondary.length){const details=document.createElement('details');details.className='mw-editor-more';details.innerHTML='<summary>更多操作</summary><div class="mw-editor-more-actions"></div>';secondary.forEach(el=>details.lastElementChild.append(el));q('#mw-form-error').before(details);}
-    if(footer){
-      footer.classList.add('mw-editor-footer');
-      const remove=footer.querySelector('[data-act="delete"]');
-      if(remove){remove.textContent=['project','daily'].includes(kind)?'停用项目':'删除任务';remove.classList.add('mw-direct-delete');}
-      const cancel=footer.querySelector('[data-act="cancel"]'),saveButton=footer.querySelector('[data-act="save"]');
-      if(cancel&&saveButton)footer.append(cancel,saveButton);
-    }
+    footer?.classList.add('mw-editor-footer');
     if (existing?.memoRoundAssignment?.mode === 'manual') {
       q('#mw-form-error').insertAdjacentHTML('beforebegin',
         '<label><input type="checkbox" id="mw-round-auto"> 恢复按截止日关联轮次</label>');
