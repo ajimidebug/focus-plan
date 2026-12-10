@@ -149,8 +149,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await hours.first().textContent(),'06:00');
   assert.equal(await hours.last().textContent(),'次日01:00');
   assert.equal(await page.locator('.schedule-chart [data-card="s-six"]').evaluate(el=>el.style.top),'0px');
-  assert.equal(await page.locator('.schedule-chart [data-card="s-midnight"]').evaluate(el=>el.style.height),'15px');
-  assert.equal(await crossOne.evaluate(el=>el.style.height),'5px');
+  assert.equal(await page.locator('.schedule-chart [data-card="s-midnight"]').evaluate(el=>parseFloat(el.style.height)),30*72/60,'30-minute record crossing midnight keeps its full duration at the new scale');
+  assert.equal(await crossOne.evaluate(el=>parseFloat(el.style.height)),10*72/60,'01:00 overview boundary clips the 20-minute record to 10 visible minutes');
   assert.match(await crossOne.getAttribute('aria-label'),/00:50—01:10/);
   assert.equal(await page.locator('.schedule-chart [data-card="s-two"]').count(),0);
   assert.equal(await page.locator('#schedule-card-s-two').count(),1);
@@ -158,6 +158,8 @@ const server=http.createServer((req,res)=>{
   assert.equal(await hours.first().textContent(),'04:00');
   assert.equal(await hours.last().textContent(),'次日04:00');
   assert.equal(await page.locator('.schedule-chart [data-card="s-two"]').count(),1);
+  assert.equal(await crossOne.evaluate(el=>parseFloat(el.style.height)),20*72/60,'complete 24-hour range preserves the full cross-boundary record');
+  assert.equal(await page.locator('.schedule-axis').evaluate(el=>parseFloat(el.style.height)),24*72,'full day keeps the same scale');
   await rangeControl.selectOption('overview');
   const controls=await page.evaluate(()=>({chart:document.querySelector('.schedule-chart').getBoundingClientRect().bottom,controls:document.querySelector('.schedule-display-controls').getBoundingClientRect().top}));
   assert(controls.controls>=controls.chart);
@@ -166,10 +168,10 @@ const server=http.createServer((req,res)=>{
   for(const width of [320,390,430,1280]){
    await page.setViewportSize({width,height:844});await page.evaluate(()=>App.memoSchedule.render());
    assert(await page.evaluate(()=>document.documentElement.scrollWidth<=innerWidth+2));
-   assert.equal(await page.locator('.schedule-axis').evaluate(el=>parseFloat(el.style.height)),570);
+   assert.equal(await page.locator('.schedule-axis').evaluate(el=>parseFloat(el.style.height)),19*72,'scrollable 19-hour overview uses 72px per hour at every width');
    await rangeControl.evaluate(el=>el.scrollIntoView({block:'center'}));
    assert(await rangeControl.evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.app-bottom-nav').getBoundingClientRect().top));
-   assert(await hours.last().evaluate(el=>el.getBoundingClientRect().bottom<=document.querySelector('.app-bottom-nav').getBoundingClientRect().top));
+   assert(await hours.last().evaluate(el=>{const r=el.getBoundingClientRect();return r.top>=0&&r.bottom<=document.querySelector('.app-bottom-nav').getBoundingClientRect().top;}),'last tick and controls remain reachable by vertical scrolling');
    await page.locator('.schedule-chart').screenshot({path:'test-results/17512-timeline-'+width+'.png',animations:'disabled'});
   }
   fs.mkdirSync('test-results',{recursive:true});await page.screenshot({path:'test-results/17512-timeline.png',fullPage:true,animations:'disabled'});
