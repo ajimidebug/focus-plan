@@ -601,13 +601,11 @@ body #mw-live.float-collapsed:not(.float-edge){width:min(264px,calc(100vw - 24px
 #mw-live.float-collapsed:not(.float-edge) .float-current{font-size:16px;}
 #mw-live.float-collapsed:not(.float-edge) .float-clock{font-size:11px;}
 #mw-live.float-collapsed:not(.float-edge) #mw-live-controls{grid-area:2/2;align-self:center;}
-#mw-live.float-collapsed:not(.float-edge) .float-complete{display:block;grid-area:2/3;justify-self:end;align-self:center;min-width:44px;min-height:44px;padding:3px 8px;margin:0;color:#fff;background:#167044;border-color:#167044;font-size:16px;}
 #mw-live.float-collapsed:not(.float-edge) #float-meter{grid-area:3/1/4/4;order:0;margin:0;}
 #mw-live.float-collapsed:not(.float-edge) .float-meter-scale{padding:0;font-size:10px;}
 #mw-live.float-collapsed:not(.float-edge) .float-pending-note{grid-area:4/1/5/4;}
 #mw-live #mw-live-controls [data-schedule-command="pause"]{background:#a86208;border-color:#a86208;color:#fff;}
 #mw-live #mw-live-controls [data-schedule-command="start"]{background:#285d8a;border-color:#285d8a;color:#fff;}
-#mw-live.float-fullscreen .float-complete{color:#fff;background:#167044;border-color:#167044;}
 @media(max-height:400px){#mw-live.float-collapsed:not(.float-edge) .float-toggle,#mw-live.float-collapsed:not(.float-edge) .float-modes .btn{min-height:30px;}#mw-live.float-collapsed:not(.float-edge) .float-pending-note{display:none;}}
 
 /* Queue controls retain the hit area behind non-interactive timer text. */
@@ -639,3 +637,17 @@ body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary
 
 /* Temporary creation feedback; no persistent sorting changes. */
 .mw-new-task-focus{outline:2px solid var(--primary)!important;outline-offset:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent)!important;}
+
+/* 175.25: compact timer, timeline navigation and restrained action hierarchy. */
+body #mw-live.float-collapsed:not(.float-edge){grid-template-columns:minmax(0,1fr) auto;}
+#mw-live.float-collapsed:not(.float-edge) .float-toggle{grid-area:1/1;}
+#mw-live.float-collapsed:not(.float-edge) .float-modes{grid-area:1/2;}
+#mw-live.float-collapsed:not(.float-edge) #mw-live-controls{grid-area:2/2;}
+#mw-live.float-collapsed:not(.float-edge) #float-meter{grid-area:3/1/4/3;}
+#mw-live.float-collapsed:not(.float-edge) .float-pending-note{grid-area:4/1/5/3;}
+.legacy-host #memo-schedule-panel .schedule-toolbar{position:sticky;top:var(--schedule-sticky-top,0px);z-index:8;background:var(--card);border-radius:6px;padding:4px;}
+.legacy-host #memo-schedule-panel .schedule-toolbar [data-sc=now]{background:#285d8a;color:#fff;border-color:#285d8a;}
+.q-dialog .legacy-host .task-action-modal .ma-enqueue:not(:disabled){background:#52677c!important;border-color:#52677c!important;color:#fff!important;font-weight:600;}
+.q-dialog .legacy-host .task-action-modal .ma-enqueue:disabled{color:var(--muted);background:var(--card);}
+.q-dialog .legacy-host .task-action-modal [data-schedule-command=end]{min-height:44px;border:1px solid var(--line);color:var(--ink);background:var(--card);}
+.mw-exec-grid .mw-exec-item.mw-queue-next-focus{outline:2px solid var(--primary);outline-offset:1px;}

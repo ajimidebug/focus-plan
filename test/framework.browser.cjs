@@ -80,7 +80,8 @@ for(const width of [320,390,1280]){
  });
  await page.locator('#mw-live [data-float-mode=full]').click();
  assert(await page.locator('#mw-live .float-hour-note').isVisible(),'second-hour hint is visible');
- assert(await page.locator('#mw-live .float-complete').isVisible(),'task and completion shortcut visible');
+ assert.equal(await page.locator('#mw-live .float-complete').count(),0,'no external completion shortcut in full screen');
+ assert(await page.locator('#mw-live [data-float-toggle]').isVisible(),'task management remains reachable');
  assert((await page.locator('#mw-live .float-meter-track').evaluate(el=>el.getBoundingClientRect().height))>=8,'timer ruler is visible');
  assert.equal(await page.locator('#mw-live [data-schedule-command=pause]').count(),1,'pause is available');
  await page.evaluate(()=>{App.memoSchedule.stopRef({kind:'task',id:'priority-high',day:'2026-11-04',list:'required'});App.memoSchedule.tick();App.memoFloat.setMode('mini');});

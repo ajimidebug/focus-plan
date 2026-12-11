@@ -63,7 +63,7 @@
   }
   function timerStarted(){render();A.memoSchedule.tick();}
   function timerEnded(){render();A.memoSchedule.tick();}
-  async function queueSettled(){render();A.memoSchedule.tick();}
+  async function queueSettled(){render();A.memoSchedule.tick(); const card=document.querySelector('.mw-exec-grid .mw-exec-item[data-current="true"]'); if(card&&document.body.dataset.view==='tasks'){card.classList.add('mw-queue-next-focus');setTimeout(()=>card.classList.remove('mw-queue-next-focus'),1300);}}
   function clearExecCore(now=Date.now()){
     for (const entry of execEntries()) A.memoSchedule.stopRef(entry.ref,now);
     A.memoSchedule.state().floatDismissed=true;

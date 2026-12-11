@@ -26,12 +26,13 @@ const server=http.createServer((req,res)=>{
   await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running'));
   await page.locator('.modal').waitFor({state:'detached'});
-  await page.locator('#mw-live [data-float-open]').waitFor({state:'visible'});
-  await page.locator('#mw-live [data-float-open]').click();
+  assert.equal(await page.locator('#mw-live [data-float-open]').count(),0,'no external completion shortcut');
+  await page.locator('#mw-live-controls [data-schedule-command=pause]').waitFor({state:'visible'});
+  await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.task-action-modal').waitFor({state:'visible'});
   await page.locator('.task-action-modal [data-act=cancel]').click();
   await page.locator('.modal').waitFor({state:'detached'});
-  assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='nav-a'&&s.status==='running')),'cancel direct completion preserves running session');
+  assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='nav-a'&&s.status==='running')),'cancel shared task management preserves running session');
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.task-action-modal [data-schedule-command=end]').click();
   await page.getByRole('button',{name:'确认结束',exact:true}).click();
@@ -139,6 +140,7 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>!App.memoActions.busy()&&App.store.data().memoDeleted.some(x=>x.payload.id==='future-warning')&&!App.store.data().memoEvents.some(e=>e.sourceId==='future-warning'&&e.active));
   // Quick estimate, actual start, projected span and pause all use the same saved reference.
   const smartRef=await page.evaluate(async()=>{const A=App,day=A.memoCore.userDay(),ref={kind:'task',id:'smart-ui',day,list:'ideal'};await A.memoActions.commit(()=>A.store.getDay(day).tasks.ideal.push({id:ref.id,text:'智能预计验收',points:1}));A.memoWorkspace.setDay(day);A.memoWorkspace.complete(ref);return ref;});
+  assert(await page.locator('.task-action-modal .ma-enqueue').isVisible(),'shared task dialog retains enqueue');
   await page.locator('.task-action-modal [data-minutes="30"]').click();await page.locator('.task-action-modal [data-minutes="90"]').click();
   assert.equal(await page.locator('#ma-estimate').inputValue(),'120');
   assert.equal(await page.locator('[data-ma-expected]').textContent(),'120 分');
@@ -147,6 +149,14 @@ const server=http.createServer((req,res)=>{
   await page.locator('.task-action-modal [data-act=cancel]').click();
   await page.evaluate(()=>{App.app.switchView('timeline');App.memoSchedule.open({day:App.memoCore.userDay(),workspace:true});});
   await page.locator('.schedule-smart-plan').filter({hasText:'智能预计验收'}).waitFor({state:'visible'});
+  await page.clock.runFor(100);
+  await page.waitForFunction(()=>{const line=document.querySelector('#schedule-now'),toolbar=document.querySelector('.schedule-toolbar');if(!line||line.hidden||!toolbar)return false;const top=document.querySelector('.app-topbar').getBoundingClientRect().bottom+toolbar.offsetHeight,bottom=document.querySelector('.app-bottom-nav').getBoundingClientRect().top;return Math.abs(line.getBoundingClientRect().top-(top+(bottom-top)/3))<20;});
+  await page.evaluate(()=>window.scrollBy({top:80,behavior:'instant'}));
+  const manualScroll=await page.evaluate(()=>window.scrollY);
+  await page.clock.runFor(1100);
+  assert(Math.abs(await page.evaluate(()=>window.scrollY)-manualScroll)<3,'timer tick does not recenter manual browsing');
+  await page.locator('[data-sc=now]').click();await page.clock.runFor(100);
+  assert(await page.evaluate(()=>{const y=document.querySelector('#schedule-now').getBoundingClientRect().top,top=document.querySelector('.app-topbar').getBoundingClientRect().bottom+document.querySelector('.schedule-toolbar').offsetHeight,bottom=document.querySelector('.app-bottom-nav').getBoundingClientRect().top;return Math.abs(y-(top+(bottom-top)/3))<20;}),'back to now restores one-third positioning');
   assert.equal(await page.evaluate(ref=>App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).end-App.memoSchedule.smartPlans(ref.day).find(p=>p.ref.id===ref.id).start,smartRef),120*60000);
   await page.clock.runFor(60000);
   await page.evaluate(ref=>{const P=App.memoSchedule;P.pauseCore(P.timing(ref).session,Date.now());P.render();},smartRef);

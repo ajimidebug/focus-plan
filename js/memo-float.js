@@ -61,8 +61,6 @@ function ensure(root) {
  const meter = document.createElement('div'); meter.id = 'float-meter'; meter.className = 'float-meter';
  meter.innerHTML = '<span class="float-meter-text"></span><div class="float-meter-scale"><span>0</span><span class="float-range-end"></span></div><div class="float-meter-track"><span class="float-meter-previous"></span><span class="float-meter-fill"></span><i class="float-expected-mark" aria-hidden="true"></i></div>';
  root.append(meter);
- const view = document.createElement('button'); view.type = 'button'; view.className = 'btn float-complete'; view.dataset.floatOpen = '';
- root.append(view);
  const modes=document.createElement('div');modes.className='float-modes';
  modes.innerHTML='<button type="button" class="btn" data-float-mode="full" aria-label="全屏计时" title="全屏计时">⛶</button><button type="button" class="btn" data-float-mode="edge" aria-label="收起到侧边" title="收起到侧边">›</button>';
  root.append(modes);
@@ -124,19 +122,14 @@ function update(session, paused = []) {
  meter.querySelector('.float-range-end').textContent = planned?meterInfo.timeEnd:rangeMs/60000+'分钟';
  meter.querySelector('.float-meter-text').textContent = description + (paused.length > 1 ? ' · ' + paused.length + '项暂停' : '');
  toggle.setAttribute('aria-label', (session.status==='waiting'?'待开始，':session.status==='running'?'计时中，':'已暂停，') + title + '；本次 ' + clock(currentMs) + '；今日 ' + clock(totals.todayMs) + '；' + detail + '；' + '打开计时与任务管理');
- const complete = root.querySelector('[data-float-open]');
- const targetDay = ref.day || task?.assignment?.day;
- complete.textContent = folded?'✓':'完成任务' + (targetDay && targetDay !== nowDay ? ' · ' + targetDay.slice(5) : '');complete.title='打开任务完成';complete.setAttribute('aria-label','完成任务：'+title);
- complete.disabled = A.memoActions.busy();
 }
 document.addEventListener('focusin', e => { if (e.target?.id === 'memo-editor') update(selected); }, true);
 document.addEventListener('focusout', e => { if (e.target?.id === 'memo-editor') queueMicrotask(() => update(selected)); }, true);
 document.addEventListener('click', e => {
  const mode=e.target.closest('[data-float-mode]');
  if(mode){e.preventDefault();e.stopImmediatePropagation();setMode(mode.dataset.floatMode==='full'&&viewMode==='full'?'mini':mode.dataset.floatMode);return;}
- const b=e.target.closest('[data-float-toggle],[data-float-open],#mw-live .float-summary');
+ const b=e.target.closest('[data-float-toggle],#mw-live .float-summary');
  if(!b)return;e.preventDefault();e.stopImmediatePropagation();
-  if(b.hasAttribute('data-float-open')){if(selected&&!A.memoActions.busy())A.memoWorkspace.complete(selected.ref);return;}
   manage();
 },true);
 document.addEventListener('keydown',e=>{if(e.target.matches?.('#mw-live .float-summary')&&['Enter',' '].includes(e.key)){e.preventDefault();manage();return;}if(e.key==='Escape'&&viewMode==='full'&&!document.querySelector('.modal'))setMode('mini');});
