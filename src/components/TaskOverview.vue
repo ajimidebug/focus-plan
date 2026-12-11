@@ -28,14 +28,26 @@ const month=ref(props.day.slice(0,7)+'-01')
 const calendarOpen=ref(false)
 const stickyTop=ref(48)
 let headerObserver:ResizeObserver|undefined
+function revealCreated(event:Event){
+ const detail=(event as CustomEvent).detail
+ if(!detail||detail.day!==props.day)return
+ if(detail.ref.kind==='three')thirdColumn.value='three'
+ if(detail.ref.list==='extra'||detail.ref.kind==='project'){
+  thirdColumn.value='extra'
+  const families=A().store.data().memoTaskGroups||[]
+  const group=families.some((f:any)=>f.id===detail.groupId)?detail.groupId:''
+  groupExpansion.value={...groupExpansion.value,[group]:true}
+ }
+}
 onMounted(()=>{
+ window.addEventListener('mw-focus-created',revealCreated)
  const header=document.querySelector('.app-topbar')
  if(!header)return
  const measure=()=>{stickyTop.value=Math.max(0,Math.ceil(header.getBoundingClientRect().bottom))}
  measure()
  headerObserver=new ResizeObserver(measure);headerObserver.observe(header)
 })
-onBeforeUnmount(()=>headerObserver?.disconnect())
+onBeforeUnmount(()=>{headerObserver?.disconnect();window.removeEventListener('mw-focus-created',revealCreated)})
 function monthStep(step:number){
  const date=new Date(month.value+'T12:00:00Z')
  date.setUTCMonth(date.getUTCMonth()+step)

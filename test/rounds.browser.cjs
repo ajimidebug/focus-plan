@@ -219,7 +219,7 @@ const server=http.createServer((req,res)=>{
    });
    await App.memoWorkspace.execAdd({kind:'task',id:'priority-5',day,list:'required'});
   });
-  await page.locator('.mw-exec-item [data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
+  await page.locator('.mw-exec-item [data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.task-action-modal').waitFor({state:'visible'});await finishRequired();
   await celebration.waitFor({state:'visible'});

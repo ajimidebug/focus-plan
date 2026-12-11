@@ -477,7 +477,6 @@
       return active;
     }
     const endButton=m.ownerDocument.createElement('button');endButton.type='button';endButton.className='btn';endButton.textContent='结束计时';endButton.dataset.scheduleCommand='end';endButton.dataset.scheduleRef=JSON.stringify(ref);endButton.hidden=true;m.querySelector('.modal-body').append(endButton);
-    App.memoWorkspace?.appendQueueControls?.(m,ref,remember);
     timerButton.hidden=!!(spec.day&&spec.day!==M().userDay());timerState();m.querySelector('#ma-estimate').addEventListener('input',timerState);
     timerButton.onclick=async()=>{
       if(committing)return;timerButton.disabled=true;

@@ -636,3 +636,6 @@ body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary
 /* All-day timelines now scroll vertically at the same scale as local views. */
 .legacy-host .schedule-chart:is([data-range="24"],[data-range="overview"]) .schedule-hours>span{font-size:11px;line-height:13px;visibility:visible;}
 .legacy-host .schedule-chart[data-range="24"] .schedule-hours>span:nth-child(even){visibility:visible;}
+
+/* Temporary creation feedback; no persistent sorting changes. */
+.mw-new-task-focus{outline:2px solid var(--primary)!important;outline-offset:2px;box-shadow:0 0 0 3px color-mix(in srgb,var(--primary) 18%,transparent)!important;}

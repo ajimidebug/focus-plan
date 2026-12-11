@@ -29,6 +29,8 @@ const server=http.createServer((req,res)=>{
   await page.locator('#mw-title').fill('三天内复盘数学错题');await page.locator('#mw-note-edit').fill('保留自定义备注');await page.locator('#mw-points').fill('7');
   await page.locator('.modal [data-act=save]').click();await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await page.locator('.three-day-column .overview-task-frame .overview-task').count(),1,'same task card component');
+  await page.locator('.three-day-column .mw-new-task-focus').waitFor({state:'visible'});
+  assert.match(await page.locator('.three-day-column .mw-new-task-focus').innerText(),/三天内复盘数学错题/,'new round task located at its actual card');
   await page.evaluate(()=>App.memoThree.editor({kind:'three',id:App.memoThree.state().tasks[0].id,list:'three'}));
   assert.equal(await page.locator('.mw-task-editor #mw-note-edit').inputValue(),'保留自定义备注');
   await page.locator('.modal [data-act=save]').click();await page.locator('.modal').waitFor({state:'detached'});
@@ -59,12 +61,12 @@ const server=http.createServer((req,res)=>{
   });
   const moveFirst=async id=>{
    await page.locator('.mw-exec-item').filter({hasText:id}).locator('[data-mw=exec-menu]').click();
-   await page.locator('.task-action-modal .mw-queue-controls summary').click();await page.getByRole('button',{name:'移到最上方',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
+   await page.getByRole('button',{name:'移到最上方',exact:true}).click();await page.locator('.modal').waitFor({state:'detached'});
   };
   await moveFirst('其他任务B');await moveFirst('其他任务C');
   assert.deepEqual(await page.locator('.mw-exec-info strong').allTextContents(),['1. 其他任务C','2. 其他任务B','3. 三天内复盘数学错题']);
   assert.equal(await page.evaluate(()=>App.store.data().memoExecutionQueue.some(x=>x.pinned)),false);
-  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.task-action-modal #ma-timer').click();
+  await moveFirst('三天内复盘数学错题');await page.locator('.mw-exec-item').first().locator('[data-mw=exec-menu]').click();await page.locator('.mw-queue-action-modal [data-schedule-command=start]').click();
   await page.locator('#mw-live [data-float-toggle]').click();
   assert(await page.locator('.task-action-modal #ma-remark').isVisible(),'floating timer directly opens task and remark');
   await page.locator('#ma-remark').fill('本次完成备注');await page.locator('.task-action-modal [data-act=cancel]').click();await page.locator('.modal').waitFor({state:'detached'});

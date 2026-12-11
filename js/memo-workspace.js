@@ -181,18 +181,26 @@
   function execMenu(ref){
     const entry=execEntries().find(e=>{const x=execResolve(e);return x&&execKey(x.ref)===execKey(ref);});
     const found=entry&&execResolve(entry);if(!found)return A.ui.toast('该任务已移出队列');
-    return complete(found.ref);
-  }
-  function appendQueueControls(modal,ref,remember){
-    if(!execHas(ref))return;
-    const doc=modal.ownerDocument,details=doc.createElement('details'),summary=doc.createElement('summary'),menu=doc.createElement('div');
-    details.className='mw-queue-controls';summary.textContent='队列操作';menu.className='mw-exec-menu-list';
-    for(const [act,label] of [['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['skip','跳过任务']]){
-      const button=doc.createElement('button');button.type='button';button.className='btn';button.dataset.execAction=act;button.textContent=label;
-      button.onclick=async()=>{if(A.memoActions.busy())return;remember?.();button.disabled=true;try{if(await execMove(ref,act))A.ui.closeModal();}catch(e){modal.querySelector('#memo-action-error').textContent=e.message;}finally{button.disabled=false;}};
-      menu.append(button);
-    }
-    details.append(summary,menu);modal.querySelector('.modal-body').append(details);
+    ref=found.ref;
+    const habit=ref.kind==='checkin',session=A.memoSchedule.timing(ref).session,running=session?.status==='running',paused=session?.status==='paused';
+    const attrs=' data-schedule-ref="'+esc(JSON.stringify(ref))+'"';
+    const timing='<button type="button" class="btn mw-timer-action" data-schedule-command="'+(running?'pause':'start')+'" data-queue-start="true"'+(paused?' data-session-id="'+esc(session.id)+'"':'')+attrs+'>'+(running?'暂停计时':paused?'继续计时':'开始计时')+'</button>';
+    const end=running||paused?'<button type="button" class="btn" data-schedule-command="end"'+attrs+'>结束计时</button>':'';
+    const actions=[['pin','移到最上方'],['up','上移'],['down','下移'],['tail','移至队尾'],['edit',habit?'调整习惯安排':'编辑任务'],['assign',['task','queue','three'].includes(ref.kind)?'调整安排':''],['skip','跳过任务'],['delete',habit?'':'删除原任务']].filter(x=>x[1]);
+    const modal=A.ui.openModal('队列操作 · '+found.task.text,
+      '<p class="mw-queue-state hint">'+(running?'执行中':paused?'暂停中':'待开始')+' · '+S().fmtDur(A.memoSchedule.timing(ref).totalMs/60000)+'</p><div class="mw-exec-menu-list">'+actions.map(([act,label])=>'<button type="button" class="btn mw-exec-menu-action'+(act==='delete'?' is-danger mw-direct-delete':'')+'" data-exec-action="'+act+'">'+esc(label)+'</button>').join('')+end+'</div><p id="mw-exec-menu-error" role="alert"></p>',
+      '<button class="btn" data-act="close">关闭</button>'+timing+'<button type="button" class="btn btn-primary mw-finish-action" data-exec-action="complete">'+(habit?'打卡':'完成任务')+'</button>',{lock:true});
+    modal.classList.add('float-management-modal','mw-queue-action-modal');
+    A.ui.bindActions({close:()=>{if(!A.memoActions.busy())A.ui.closeModal();}});
+    modal.querySelectorAll('[data-exec-action]').forEach(b=>b.onclick=async()=>{
+      if(A.memoActions.busy())return;b.disabled=true;
+      const act=b.dataset.execAction;
+      try{
+        if(['pin','up','down','tail','skip'].includes(act)){if(await execMove(ref,act))A.ui.closeModal();}
+        else {A.ui.closeModal();if(act==='complete')complete(ref);else if(act==='assign')assignmentEditor(ref);else if(habit)A.memoFinance.arrange(ref.id);else if(act==='edit'||['project','daily'].includes(ref.kind))editor(ref);else A.memoActions.deleteTask(ref);}
+      }catch(e){if(modal.isConnected)modal.querySelector('#mw-exec-menu-error').textContent=e.message;else A.ui.toast(e.message);}
+      finally{if(b.isConnected)b.disabled=false;}
+    });
   }
   function execTools(){
     A.ui.openModal('执行队列 · 更多','<div class="mw-exec-menu-list"><button class="btn" data-act="search">检索任务</button><button class="btn" data-act="clear">清空队列</button></div>','<button class="btn" data-act="close">关闭</button>');
@@ -479,6 +487,40 @@
     pane = next; if(next==='queue')renderQueue();else if(next==='history')renderHistory();else if(next==='reviews')renderReviews();else if(next==='legacy')renderLegacy();else if(next==='details'||next==='extra')renderDetails();applyPane(); if (next === 'timeline') A.memoSchedule.open(Object.assign({}, options, { workspace: true }));
     requestAnimationFrame(() => { if (options.focusCard) $('schedule-card-' + options.focusCard)?.scrollIntoView({ block: 'center' }); else window.scrollTo({ top: positions[next] || 0 }); });
   }
+  // Creation feedback uses the saved identity; no changes to task order or persisted records.
+  function focusCreated(ref, day) {
+    if(document.body.dataset.view!=='tasks')return;
+    const key=execKey(ref);
+    const currentRoot=()=>$(pane==='extra'?'mw-details':'mw-'+pane);
+    const locate=()=>[...(currentRoot()?.querySelectorAll('[data-overview-ref],[data-mw-card][data-ref],.mw-history-row[data-ref]')||[])].find(el=>{
+      try{return execKey(JSON.parse(el.dataset.overviewRef||el.dataset.ref))===key;}catch{return false;}
+    });
+    const reveal=()=>{
+      if(document.body.dataset.view!=='tasks'||document.querySelector('.modal'))return false;
+      const target=locate();if(!target)return false;
+      for(let el=target.parentElement;el&&el!==currentRoot();el=el.parentElement)if(el.tagName==='DETAILS')el.open=true;
+      requestAnimationFrame(()=>{
+        if(!target.isConnected||document.body.dataset.view!=='tasks'||document.querySelector('.modal'))return;
+        document.querySelectorAll('.mw-new-task-focus').forEach(el=>el.classList.remove('mw-new-task-focus'));
+        target.classList.add('mw-new-task-focus');
+        (target.matches('button,[tabindex]')?target:target.querySelector('button'))?.focus({preventScroll:true});
+        target.scrollIntoView({block:'center',inline:'nearest',behavior:'instant'});
+        setTimeout(()=>target.classList.remove('mw-new-task-focus'),3000);
+      });return true;
+    };
+    requestAnimationFrame(()=>requestAnimationFrame(()=>{
+      if(document.body.dataset.view!=='tasks'||document.querySelector('.modal'))return;
+      if(reveal())return;
+      if(ref.kind==='queue'){showPane('queue');requestAnimationFrame(reveal);return;}
+      if(pane!=='today')showPane('today');
+      const task=A.memoSchedule.find(ref);
+      window.dispatchEvent(new CustomEvent('mw-focus-created',{detail:{ref,day,groupId:task?.memoGroup||''}}));
+      requestAnimationFrame(()=>requestAnimationFrame(()=>{
+        if(reveal()||document.body.dataset.view!=='tasks'||document.querySelector('.modal'))return;
+        if(ref.list==='extra'||ref.kind==='project'){showPane('extra');requestAnimationFrame(reveal);}
+      }));
+    }));
+  }
   function enter(next, day) { if(day && M().validDate(day)){taskDay=day;render();}  if (next) showPane(next, false); else { applyPane(); requestAnimationFrame(() => window.scrollTo({ top: positions[pane] || 0 })); } }
   function returnToday() {
     if(document.querySelector('#modal-root .modal-mask')||A.memoActions.busy())return;
@@ -675,6 +717,7 @@
       })){taskSaved=true;}else return;}
       if(begin){if(!canStart())throw Error('当前安排无法开始计时，请关闭后重新打开任务');if(!await A.memoActions.commit(()=>A.memoSchedule.startRef(savedRef)))return;}
       A.ui.closeModal();render();A.memoSchedule.render();if(begin){A.memoWorkspace?.timerStarted(savedRef,false);A.ui.toast('任务已保存，计时已开始或保持运行');}else if(enqueue)A.ui.toast('任务已保存并加入执行队列');
+      if(!existing&&!begin)focusCreated(savedRef,day);
       }catch(e){q('#mw-form-error').textContent=(taskSaved?'任务已保存；计时尚未保存成功。':'')+e.message;b.textContent=A.memoActions.busy()?'重试保存':taskSaved?'重试开始计时':'重新保存';}
       finally{submitting=false;const pending=A.memoActions.busy();actions.forEach(x=>x.disabled=pending||taskSaved);if(!pending){const cancel=q('[data-act="cancel"]');if(cancel)cancel.disabled=false;}if(b.isConnected)b.disabled=false;m.querySelectorAll('input,textarea,select').forEach(x=>x.disabled=pending||taskSaved);}
     }
@@ -830,6 +873,6 @@
     A.memoReview?.init();A.memoRecurrence?.init();
     render();
   }
-  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, appendQueueControls, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
+  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execMenu, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
 })();
 

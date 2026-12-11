@@ -11,6 +11,7 @@ function setMode(mode){
 function manage(){
  if(!selected||A.memoActions.busy())return;
  const found=A.memoSchedule.resolve(selected.ref);if(!found)return A.ui.toast('任务已不存在，请查看历史计时');
+ if(selected.status==='waiting'&&A.memoWorkspace.execHas(found.ref))return A.memoWorkspace.execMenu(found.ref);
  return A.memoWorkspace.complete(found.ref);
 }
 const clock = ms => { const s = Math.floor(Math.max(0, ms) / 1000); return Math.floor(s / 3600) + ':' + String(Math.floor(s / 60) % 60).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0'); };
