@@ -169,7 +169,7 @@ async function run(){
    check(Math.abs(expanded.height-height)<2&&expanded.width<=width,'full timer fits visible screen '+width);
    if(process.env.FOCUS_SCREENSHOT_DIR){fs.mkdirSync(process.env.FOCUS_SCREENSHOT_DIR,{recursive:true});await page.screenshot({animations:'disabled',path:path.join(process.env.FOCUS_SCREENSHOT_DIR,'memo-'+width+'.png')});}
    await page.locator('[data-float-mode="full"]').click();
-   const compact=await page.locator('#mw-live').boundingBox();check(compact.height<=136&&compact.width<=264&&compact.y>=0&&compact.y+compact.height<=height-40,'compact timer with direct completion fits viewport '+width+': '+JSON.stringify(compact));check(await page.locator('#mw-live .float-complete').isVisible(),'mini timer exposes direct completion '+width);await shot('compact');
+   const compact=await page.locator('#mw-live').boundingBox();check(compact.height<=136&&compact.width<=264&&compact.y>=0&&compact.y+compact.height<=height-40,'compact timer fits viewport '+width+': '+JSON.stringify(compact));check(await page.locator('#mw-live .float-complete').count()===0,'mini timer has no direct completion '+width);check(await page.locator('#mw-live [data-float-toggle]').isVisible(),'mini timer opens task management '+width);await shot('compact');
    check(await page.locator('#mw-live-controls [data-schedule-command="pause"]').isVisible(),'pause accessible while collapsed '+width);
    await page.evaluate(()=>{App.store.data().queue[0].estimatedMinutes=60;App.memoSchedule.tick();});
    check(await page.locator('#mw-live').evaluate(e=>e.classList.contains('float-overtime')),'overtime remains visually distinct '+width);

@@ -645,7 +645,8 @@ body #mw-live.float-collapsed:not(.float-edge){grid-template-columns:minmax(0,1f
 #mw-live.float-collapsed:not(.float-edge) #mw-live-controls{grid-area:2/2;}
 #mw-live.float-collapsed:not(.float-edge) #float-meter{grid-area:3/1/4/3;}
 #mw-live.float-collapsed:not(.float-edge) .float-pending-note{grid-area:4/1/5/3;}
-.legacy-host #memo-schedule-panel .schedule-toolbar{position:sticky;top:var(--schedule-sticky-top,0px);z-index:8;background:var(--card);border-radius:6px;padding:4px;}
+body.framework-layout .legacy-host #memo-schedule-panel .schedule-toolbar [data-sc=now]{display:none;}
+#timeline-return-now{font-size:13px;white-space:nowrap;min-height:36px;}
 .legacy-host #memo-schedule-panel .schedule-toolbar [data-sc=now]{background:#285d8a;color:#fff;border-color:#285d8a;}
 .q-dialog .legacy-host .task-action-modal .ma-enqueue:not(:disabled){background:#52677c!important;border-color:#52677c!important;color:#fff!important;font-weight:600;}
 .q-dialog .legacy-host .task-action-modal .ma-enqueue:disabled{color:var(--muted);background:var(--card);}

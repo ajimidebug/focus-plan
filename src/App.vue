@@ -19,6 +19,7 @@ function navigate(view:string) {
   if(route.params.page!==view)void router.push('/'+view)
   else window.App.app.switchView(view)
 }
+function returnNow() { document.querySelector<HTMLButtonElement>('#memo-schedule-panel [data-sc=now]')?.click() }
 function extra(kind:string) {
   screen.more=false
   if(['history','queue','reviews','legacy','details','extra'].includes(kind)){window.App.app.switchView('tasks');window.App.memoWorkspace.showPane(kind)}
@@ -48,6 +49,7 @@ onMounted(async()=>{
     <q-header bordered class="app-topbar">
       <q-toolbar class="shell-toolbar">
         <q-toolbar-title><span class="shell-brand">随手记</span><span class="shell-location">{{names[screen.view]||'时间轴'}}</span></q-toolbar-title>
+        <q-btn v-if="screen.ready && screen.view==='timeline'" id="timeline-return-now" flat dense no-caps label="回到现在" @click="returnNow" />
         <q-btn flat dense no-caps label="设置" aria-label="设置与完整备份" @click="navigate('settings')" />
       </q-toolbar>
       <div ref="stats" class="shell-stats legacy-host" />

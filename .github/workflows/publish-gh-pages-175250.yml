@@ -1,4 +1,4 @@
-name: One-time 175.25.0 verified gh-pages fallback
+name: One-time 175.25.1 verified gh-pages fallback
 on:
   workflow_run:
     workflows: [Validate focus-plan changes]
@@ -13,15 +13,15 @@ concurrency:
   group: >-
     ${{ github.event.workflow_run.event == 'push' &&
         github.event.workflow_run.conclusion == 'success' &&
-        github.event.workflow_run.head_commit.message == 'release: publish 175.25.0 timeline focus and timer controls' &&
-        'focus-plan-production' || format('focus-plan-175250-{0}', github.run_id) }}
+        github.event.workflow_run.head_commit.message == 'release: publish 175.25.1 unobstructed timeline navigation' &&
+        'focus-plan-production' || format('focus-plan-175251-{0}', github.run_id) }}
   cancel-in-progress: false
 jobs:
   stage:
     if: >-
       github.event.workflow_run.event == 'push' &&
       github.event.workflow_run.conclusion == 'success' &&
-      github.event.workflow_run.head_commit.message == 'release: publish 175.25.0 timeline focus and timer controls'
+      github.event.workflow_run.head_commit.message == 'release: publish 175.25.1 unobstructed timeline navigation'
     runs-on: ubuntu-24.04
     timeout-minutes: 24
     steps:
@@ -41,7 +41,7 @@ jobs:
         shell: bash
         run: |
           set -euo pipefail
-          test "$(node -p 'require("./package.json").version')" = "175.25.0"
+          test "$(node -p 'require("./package.json").version')" = "175.25.1"
           test "$(git rev-parse HEAD)" = "$SOURCE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$SOURCE_SHA"
           jobs="$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VERIFIED_RUN/jobs?per_page=100")"
@@ -76,7 +76,7 @@ jobs:
           find .release/pages-target -mindepth 1 -maxdepth 1 ! -name .git -exec rm -rf {} +
           cp -a .release/candidate/site/. .release/pages-target/
           git -C .release/pages-target add -A
-          git -C .release/pages-target -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "pages: 175.25.0 from verified source $SOURCE_SHA"
+          git -C .release/pages-target -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit -m "pages: 175.25.1 from verified source $SOURCE_SHA"
           test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha' --hostname github.com)" = "$SOURCE_SHA"
           git -C .release/pages-target push origin HEAD:gh-pages
       - name: Confirm live manifest and critical assets after GitHub Pages propagation
@@ -89,7 +89,7 @@ jobs:
             if node scripts/verify-online.mjs "$SITE_URL"; then exit 0; fi
             sleep 12
           done
-          echo "::error::GitHub Pages did not serve the verified 175.25.0 content"; exit 1
+          echo "::error::GitHub Pages did not serve the verified 175.25.1 content"; exit 1
   online-browser:
     needs: stage
     runs-on: ubuntu-24.04
