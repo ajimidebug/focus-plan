@@ -138,5 +138,130 @@ function mark(q){
  f.reportCopies=Object.assign({},f.reportCopies,q.reportSnapshots);f.reportCarry={day:M().userDay(),selected:q.day,base:q.reportBase};
  if(q.factSnapshot){f.reportFacts=clone(q.factSnapshot);f.factCarry={day:M().userDay(),selected:q.day,base:clone(q.factBase)};}
 }
-A.memoReport={report,legacyReport,facts,executionText,attach,mark};})();
+// Compact exports use a separate, explicit sent checkpoint. The older full-copy
+// path and its migration/red-line semantics stay intact. These are projections only.
+const names={required:'必做',ideal:'理想',extra:'长期'};
+const sym=x=>x?'✓':'○';
+const idText=x=>{try{const p=JSON.parse(x);if(Array.isArray(p))return p.slice(0,2).join(':');}catch{}return String(x);};
+const clockFull=at=>M().naturalDay(at)+' '+new Date(at+8*3600000).toISOString().slice(11,19);
+const minutes=ms=>Math.floor(ms/60000)+'分'+String(Math.floor(ms/1000)%60).padStart(2,'0')+'秒';
+const notePart=x=>x?.trim()?'｜备注：'+x:'';
+const keyOf=(...parts)=>JSON.stringify(parts.map(String));
+function put(map,parts,text){map[keyOf(...parts)]=text;}
+function taskLine(x,list){
+ return sym(x.done)+' '+names[list]+' '+x.title+(x.kind==='checkin'?'｜'+(x.mode==='punch'?'监督 '+x.count+'次':x.count+'/'+x.goal+'次'+(!x.target?'（选做）':'')):'')+
+ (x.deferredTo?'｜'+(x.deferredClosed?'原安排结束':'延期至')+x.deferredTo:'')+(x.originalDay?'｜原安排 '+x.originalDay:'')+(x.backfillDay?'｜补记 '+x.backfillDay:'')+notePart(x.note);
+}
+function compactPlan(day){
+ const map=Object.create(null),p=planFacts(day);
+ for(const r of p.rounds){
+  const scope=r.start+'~'+r.end;
+  put(map,['轮次',r.start],scope+'｜'+(r.future?'预排':r.historical?'已关闭':'开放')+'｜'+r.rows.filter(x=>x.done).length+'/'+r.rows.length);
+  for(const x of r.rows)put(map,['轮次任务',r.start,x.id],sym(x.done)+' '+scope+' '+x.title+(x.delayed?'｜延期':'')+(x.due?'｜截止 '+x.due:'')+(x.manual?'｜手动':'')+(x.kind==='project'?'｜'+(x.overallDone?'项目已达成':x.done?'本轮已推进':'本轮未推进'):'')+notePart(x.note));
+ }
+ for(const x of A.memoThree?.pending?.()||[])put(map,['轮次待安排',x.id],x.text+(x.due?'｜截止 '+x.due:'')+notePart(x.note||x.task?.note));
+ for(const x of p.gantt)put(map,['甘特',x.id],sym(x.done)+' '+x.title+'｜'+(x.start?x.start+'~':'')+(x.end?x.end+(x.inferred?'（安排日）':'（截止）'):'未排期')+notePart(x.note));
+ for(const x of p.deadlines){
+  const match=p.gantt.find(g=>g.id===x.key&&g.end===x.due&&!g.inferred&&g.done===!!x.done);
+  if(!match)put(map,['截止',x.key||x.id||x.title],x.due+' '+sym(x.done)+' '+x.title);
+ }
+ return map;
+}
+function compactDay(day,execution,dayLedger,events,fact){
+ const rows=Object.create(null);
+ for(const c of fact.columns)for(const x of c.items)put(rows,['任务',x.id],taskLine(x,c.list));
+ for(const x of fact.three||[])put(rows,['本轮任务',x.id],sym(x.done)+' '+x.title+(x.delayed?'｜延期':'')+notePart(x.note));
+ const habitIds=new Set(fact.columns.flatMap(c=>c.items.filter(x=>x.kind==='checkin').map(x=>x.id)));
+ for(const x of fact.habits)if(!habitIds.has('habit:'+x.id))put(rows,['打卡',x.id],x.title+' '+x.count+'次');
+ for(const x of fact.goals)put(rows,['目标',x.id],x.name+'｜截止 '+x.due);
+ for(const x of fact.reviews||[])put(rows,['复习',x.id],x.title+' 第'+x.n+'轮｜原定 '+x.due+'｜'+({pending:'待复习',done:'完成',cancelled:'取消'}[x.status]||x.status)+(x.at?'｜实际 '+x.at:'')+(x.reportedDay?'｜补记日 '+x.reportedDay:'')+(x.result?'｜'+({no:'未掌握',partial:'部分掌握',yes:'已掌握'}[x.result]||x.result):''));
+ for(const x of fact.periods||[])put(rows,['周期',x.id],({pending:'未完成',done:'已完成',skipped:'已跳过（未完成）',retired:'安排调整'}[x.status]||x.status)+(x.reason?'｜'+x.reason:''));
+ const n=M().read(day),rendered=n?M().exportBlocks(M().segments(n)):'';
+ for(const e of events){
+  if(e.kind==='cancellation')continue;
+  const when=e.at?String(e.at):'时间未知';
+  const timing=e.timing?.executionText;
+  // Historical completion snapshots may carry facts absent from live segments.
+  const supplement=timing&&!rendered.includes(timing)&&(!Array.isArray(e.timing?.segments)||e.timing.segments.some(c=>!execution.segments.some(x=>x.id===c.id&&x.start<=c.start&&x.end>=c.end)));
+  put(rows,['完成记录',e.id],(e.active?'✓ ':'↶ ')+e.title+'｜'+when+'｜来源 '+e.kind+':'+e.sourceId+(e.sourceDay!==day?'｜任务日 '+e.sourceDay:'')+(e.undoneAt?'｜撤销 '+e.undoneAt:'')+notePart(e.remark)+(supplement?'\n历史执行快照（与片段去重）：'+timing:''));
+ }
+ for(const c of execution.segments)put(rows,['计时',c.id],c.title+'｜'+clockFull(c.start)+'~'+clockFull(c.end)+'｜'+minutes(c.end-c.start)+'｜'+c.status+(c.ongoing?'（截至复制时）':'')+(c.clipped?'｜原界 '+clockFull(c.rawStart)+'~'+(c.rawEnd===null?'未结束':clockFull(c.rawEnd)):'')+(c.overlap?'｜重叠去重':''));
+ for(const c of execution.unverified||[])put(rows,['待核计时',c.id],c.title+'｜'+clockFull(c.start)+'开始；结束待核，不计时');
+ for(const [i,e] of dayLedger.entries())put(rows,['积分',e.id||'旧流水:'+i],(A.memoFinance?.ledgerText(e)||stable(e))+(A.memoFinance?.postingDay(e)?'':'｜入账日不明，按行为日列示')+(e.refundOf?'｜撤销关联 '+e.refundOf:''));
+ const stats=fact.columns.map(c=>{const t=c.items.filter(x=>x.target);return names[c.list]+' '+t.filter(x=>x.done).length+'/'+t.length;}).join('｜');
+ const amounts=dayLedger.filter(e=>A.memoFinance?.postingDay(e)===day).map(e=>Number(e.points)||0),financial={income:amounts.filter(n=>n>0).reduce((a,b)=>a+b,0),expense:-amounts.filter(n=>n<0).reduce((a,b)=>a+b,0),net:amounts.reduce((a,b)=>a+b,0),unknown:dayLedger.filter(e=>!A.memoFinance?.postingDay(e)).length};
+ return {rows,note:{text:n?.text||'',rendered,revision:n?.revision||0},summary:stats+'｜有效计时 '+minutes(execution.actualMs)+(financial?'｜积分 +'+financial.income+' / −'+financial.expense+' / 净 '+financial.net+(financial.unknown?'；未知入账 '+financial.unknown:''):'')};
+}
+function compactCheckpoint(p){
+ const object=x=>x&&typeof x==='object'&&!Array.isArray(x);
+ const map=x=>object(x)&&Object.values(x).every(v=>typeof v==='string')&&Object.keys(x).every(k=>{try{return Array.isArray(JSON.parse(k));}catch{return false;}});
+ return p&&p.version===1&&typeof p.id==='string'&&M().validDate(p.day)&&Number.isFinite(Date.parse(p.at))&&object(p.snapshot?.days)&&map(p.snapshot.plan)&&Object.entries(p.snapshot.days).every(([day,v])=>M().validDate(day)&&object(v)&&map(v.rows)&&object(v.note)&&typeof v.note.rendered==='string'&&typeof v.note.text==='string'&&typeof v.summary==='string');
+}
+function compactDiff(old={},next={},full=false,plan=false){
+ const lines=[];
+ for(const key of Object.keys(next).sort()){
+  const previous=old[key],value=next[key];
+  if(!full&&previous===value)continue;
+  const id=JSON.parse(key).map(idText).join('/');
+  const action=full?'':previous===undefined?'＋ ':previous.startsWith('○ ')&&value.startsWith('✓ ')?'完成：':previous.startsWith('✓ ')&&value.startsWith('○ ')?'撤销／恢复待做：':'更新：';
+  lines.push(action+value+'〔'+id+'〕');
+ }
+ if(!full)for(const key of Object.keys(old).sort())if(!Object.hasOwn(next,key))lines.push((plan?'移出当前计划范围／移除：':'移除该日记录（可能改期或删除）：')+old[key]+'〔'+JSON.parse(key).map(idText).join('/')+'〕');
+ return lines;
+}
+function compactQuote(day,mode='delta'){
+ const f=A.memoFlow.state(),today=M().userDay(),now=Date.now(),at=new Date(now).toISOString(),sendable=day===today;
+ const confirmed=sendable?f.compactConfirmed:null;
+ if(confirmed&&!compactCheckpoint(confirmed))throw Error('增量发送基准异常，请使用原始全文并保留备份');
+ const old=confirmed?.snapshot,full=mode==='compact'||!old||!sendable;
+ const execution=A.memoSchedule.executionIndex(now,day),d=S().data(),ledger=Object.create(null),events=Object.create(null);
+ for(const e of d.ledger||[]){const k=ledgerDay(e);if(M().validDate(k)&&k<=day)(ledger[k]||=[]).push(e);}
+ for(const e of d.memoEvents||[]){const k=e.noteDay||e.sourceDay;if(M().validDate(k)&&k<=day)(events[k]||=[]).push(e);}
+ const dates=new Set([...days(),...Object.keys(execution),...Object.keys(ledger),...Object.keys(events),...Object.keys(old?.days||{}),...Object.keys(f.reportFacts?.days||{}),...Object.keys(f.copies||{}),...['daily','memoProjects','checkins'].flatMap(k=>(d[k]||[]).flatMap(t=>Object.keys(t.days||{}))),...(d.memoRecurrence?.occurrences||[]).map(o=>o.day),day]);
+ const pendingHistory=!old&&sendable?f.compactPending?.historyPending||{}:{},historyPending={},snapshot={days:Object.create(null),plan:compactPlan(day)},snapshots={},lines=[
+  '===== '+day+' · '+(full?'精简全文':'增量更新')+' · 批次 '+at+' =====',
+  '北京时间04:00分日；✓完成 ○待做 ↶撤销；按标识替换更新，移除不等于完成。计时按片段及区间去重。'+(old?'基准：'+confirmed.at+(full?'；当前日与计划为完整状态，历史仅列变化。':'；未列变化的记录沿用此前状态。'):'首次建立当前日基准；旧历史并非已确认发送，仅补带旧复制基准可识别的变化及流程启用后的未复制笔记。')
+ ];
+ for(const k of [...dates].filter(x=>M().validDate(x)&&x<=day).sort()){
+  const fact=facts(k),ex=execution[k]||emptyExecution(),next=compactDay(k,ex,ledger[k]||[],events[k]||[],fact);
+  snapshot.days[k]=next;
+  const prior=old?.days[k],current=k===day,legacyFact=f.reportFacts?.days?.[k],legacyExecution=f.reportFacts?.execution?.[k],legacyCopy=f.copies?.[k];
+  const initialHistorical=!old&&!current;
+  const legacyLedger=f.reportFacts?.ledger;
+  const oldLedger=legacyLedger?Object.values(legacyLedger).filter(e=>ledgerDay(e)===k):[];
+  const oldFinanceChanged=!!legacyLedger&&stable(oldLedger.map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))))!==stable((ledger[k]||[]).map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))));
+  const historyChanged=!!legacyFact&&stable(legacyFact)!==stable(fact)||!!legacyExecution&&stable(legacyExecution)!==stable(ex)||oldFinanceChanged;
+  const carryRows=!!pendingHistory[k]?.rows,carryNote=!!pendingHistory[k]?.note;
+  const rows=initialHistorical?(historyChanged||carryRows?compactDiff({},next.rows,true):[]):compactDiff(prior?.rows,next.rows,full&&current||!prior);
+  const beforeNote=prior?.note?.rendered??(initialHistorical?legacyCopy?.rendered||'':'');
+  const noteChanged=next.note.rendered!==beforeNote;
+  const emitNote=(full&&current)||carryNote||(noteChanged&&(!initialHistorical||legacyCopy||k>=f.startedDay));
+  if(initialHistorical&&(historyChanged||carryRows||emitNote))historyPending[k]={rows:historyChanged||carryRows,note:emitNote};
+  if(rows.length||emitNote||current||initialHistorical&&(historyChanged||carryRows)){
+   if(initialHistorical&&(historyChanged||carryRows))rows.unshift('历史汇总修订（本日任务／流水／计时状态以此为准）');
+   lines.push('【'+k+'】'+next.summary,...rows);
+   if(emitNote){
+    const append=!(full&&current)&&!carryNote&&beforeNote&&next.note.rendered.startsWith(beforeNote);
+    lines.push((append?'随手记新增：':beforeNote?'随手记修订（替换该日）：':'随手记全文：')+'\n'+(append?next.note.rendered.slice(beforeNote.length):next.note.rendered||'（空）'));
+    snapshots[k]=next.note;
+   }
+  }
+ }
+ const plan=compactDiff(old?.plan,snapshot.plan,full,true);
+ if(plan.length)lines.push('【轮次／甘特／截止变化】',...plan);
+ if(!full&&!plan.length)lines.push('计划无变化。');
+ lines.push('以上为保存状态的差异，非完整操作日志；复制不代表已发送或归档。');
+ const id=S().uid();
+ return {id,day,at,text:lines.join('\n'),snapshots,compactSnapshot:sendable?snapshot:null,historyPending};
+}
+function stageCompact(quote){
+ if(quote.compactSnapshot)A.memoFlow.state().compactPending={version:1,id:quote.id,at:quote.at,day:quote.day,snapshot:clone(quote.compactSnapshot),historyPending:clone(quote.historyPending||{})};
+}
+function confirmCompactCore(id){
+ const f=A.memoFlow.state(),p=f.compactPending;
+ if(f.compactConfirmed?.id===id)return;
+ if(!compactCheckpoint(p)||p.id!==id||f.lastCopy?.id!==id)throw Error('只能确认最近一次增量／精简复制；请重新复制');
+ f.compactConfirmed={version:p.version,id:p.id,at:p.at,day:p.day,snapshot:p.snapshot};delete f.compactPending;
+}
+A.memoReport={report,legacyReport,facts,executionText,attach,mark,compactQuote,stageCompact,confirmCompactCore,compactDiff};})();
 

@@ -20,24 +20,9 @@ function place() {
  const root = document.getElementById('mw-live'); if (!root) return;
  const viewport = window.visualViewport, height = viewport?.height || window.innerHeight, offset = viewport?.offsetTop || 0;
  const bottom = height < 500 ? 64 : 88;
- const taskDetails = document.body.dataset.view === 'tasks' && ['mw-details','mw-queue','mw-reviews','mw-history','mw-legacy'].some(id => { const el=document.getElementById(id); return el && !el.hidden; });
- const baseTop = height < 500 ? Math.min(64, height * .18) : Math.max(144, Math.min(260, height * .24));
- // More-page forms need their heading controls unobstructed while the timer remains reachable.
- // Clamp against the visual viewport, including virtual keyboard and offsetTop.
- const target = taskDetails ? Math.max(baseTop, height * (height < 500 ? .5 : .46)) : baseTop;
- let top = Math.max(12, Math.min(target, height - bottom - 112));
- // Keep queue controls unobstructed whenever there is room below the visible queue.
- // Recompute against the viewport when the queue changes or the page is scrolled.
- if(viewMode==='mini'&&document.body.dataset.view==='tasks'){
-   const board=document.querySelector('#mw-today .mw-exec-board'),box=board?.getBoundingClientRect();
-   const room=Math.max(136,root.offsetHeight||0),limit=height-bottom-room;
-   if(box&&box.width>0&&box.bottom>offset&&box.top<offset+height){
-     const below=box.bottom-offset+8;
-     if(below<=limit)top=Math.max(top,below);
-     else if(box.top-offset-room-8>=12)top=Math.min(top,box.top-offset-room-8);
-     else top=Math.max(12,limit);
-   }
- }
+ // Stable viewport-relative placement; never follow the task date or queue while scrolling.
+ const room= Math.max(136,root.offsetHeight||0);
+ const top=Math.max(8,Math.min(height*.60,height-bottom-room));
  const placement = (offset + top).toFixed(1) + ':' + Math.max(44, height - top - bottom).toFixed(1);
  if (placement === lastPlacement) return;
  lastPlacement = placement;
@@ -47,7 +32,6 @@ function place() {
 window.visualViewport?.addEventListener('resize', place);
 window.visualViewport?.addEventListener('scroll', place);
 window.addEventListener('resize', place);
-window.addEventListener('scroll', place,{passive:true,capture:true});
 function ensure(root) {
  if (root.querySelector('[data-float-toggle]')) return;
  const toggle = document.createElement('button');
@@ -62,9 +46,9 @@ function ensure(root) {
  meter.innerHTML = '<span class="float-meter-text"></span><div class="float-meter-scale"><span>0</span><span class="float-range-end"></span></div><div class="float-meter-track"><span class="float-meter-previous"></span><span class="float-meter-fill"></span><i class="float-expected-mark" aria-hidden="true"></i></div>';
  root.append(meter);
  const modes=document.createElement('div');modes.className='float-modes';
- modes.innerHTML='<button type="button" class="btn" data-float-mode="full" aria-label="全屏计时" title="全屏计时">⛶</button><button type="button" class="btn" data-float-mode="edge" aria-label="收起到侧边" title="收起到侧边">›</button>';
+ modes.innerHTML='<button type="button" class="btn" data-float-mode="full" aria-label="全屏计时" title="全屏计时">⛶</button><button type="button" class="btn" data-float-mode="edge" aria-label="收起到侧边" title="收起到左侧">‹</button>';
  root.append(modes);
- const edge=document.createElement('button');edge.type='button';edge.className='btn float-edge-toggle';edge.dataset.floatMode='mini';edge.setAttribute('aria-label','恢复迷你计时窗');edge.textContent='‹';root.append(edge);
+ const edge=document.createElement('button');edge.type='button';edge.className='btn float-edge-toggle';edge.dataset.floatMode='mini';edge.setAttribute('aria-label','恢复迷你计时窗');edge.textContent='›';root.append(edge);
  const pending=document.createElement('span');pending.className='float-pending-note';pending.textContent='待开始 · 点击开始计时';root.append(pending);
 }
 function update(session, paused = []) {

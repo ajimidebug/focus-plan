@@ -28,6 +28,10 @@ const server=http.createServer((req,res)=>{
   await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await page.locator('#mw-live [data-float-open]').count(),0,'no external completion shortcut');
   await page.locator('#mw-live-controls [data-schedule-command=pause]').waitFor({state:'visible'});
+  const floatBefore=await page.locator('#mw-live').boundingBox();assert(floatBefore.x<=13,'timer stays left');
+  await page.evaluate(()=>window.scrollTo({top:200,behavior:'instant'}));await page.clock.runFor(1100);
+  const floatAfter=await page.locator('#mw-live').boundingBox();assert(Math.abs(floatBefore.y-floatAfter.y)<2,'scroll does not move floating timer');
+  await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
   await page.locator('#mw-live [data-float-toggle]').click();
   await page.locator('.task-action-modal').waitFor({state:'visible'});
   await page.locator('.task-action-modal [data-act=cancel]').click();
@@ -186,6 +190,20 @@ const server=http.createServer((req,res)=>{
     assert(popup.x>=0&&popup.y>=0&&popup.x+popup.width<=width+1&&popup.y+popup.height<=height+1);
     await page.keyboard.press('Escape');await page.locator('.memo-popup-layer').waitFor({state:'hidden'});
   }
+  // Actual copy UI: confirmation, unsent retry, and a later delta use separate checkpoints.
+  await page.evaluate(()=>{App.memoSchedule.stopRef({kind:'task',id:'smart-unestimated',day:App.memoCore.userDay(),list:'ideal'});App.memoSchedule.tick();Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__compactCopy=text;}}});});
+  await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-delta').click();
+  await page.waitForFunction(()=>App.store.data().memoFlow.compactPending&&!App.memoActions.busy());
+  assert.match(await page.evaluate(()=>window.__compactCopy),/精简全文/);
+  await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-confirm').click();
+  await page.waitForFunction(()=>App.store.data().memoFlow.compactConfirmed&&!App.memoActions.busy());
+  await page.evaluate(async()=>{const day=App.memoCore.userDay();await App.memoActions.commit(()=>App.store.getDay(day).tasks.ideal.push({id:'delta-new',text:'仅新增测试',points:1}));});
+  await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-delta').click();
+  await page.waitForFunction(()=>App.store.data().memoFlow.compactPending&&!App.memoActions.busy());
+  const delta=await page.evaluate(()=>window.__compactCopy);assert.match(delta,/增量更新/);assert.match(delta,/仅新增测试/);assert(!delta.includes('智能预计验收'),'unchanged task omitted');
+  await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-delta').click();
+  await page.waitForFunction(()=>App.store.data().memoFlow.compactPending&&!App.memoActions.busy());
+  assert.match(await page.evaluate(()=>window.__compactCopy),/仅新增测试/,'unconfirmed delta is still included');
   assert.equal(errors.length,0,errors.join('\n'));
  }finally{await browser.close();await new Promise(r=>server.close(r));}
  console.log('Queue waiting, clear, mini/full/edge timer and clamped popup passed');

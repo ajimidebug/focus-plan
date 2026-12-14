@@ -216,7 +216,7 @@
   }
   const copyPrompt='请逐项回应我提出的问题、疑虑和请求。先给结论，再说明每项的理由。涉及行动时给出具体下一步。信息不足时，请指出缺哪条信息。';
   function withCopyPrompt(text){return text.startsWith(copyPrompt+'\n\n')?text:copyPrompt+'\n\n'+text;}
-  let copying = false, copyToSave = null, previousCopies = null;
+  let copying = false, copyToSave = null, previousCopies = null, sendToSave = null;
   function copyCheckpoint(blocks, note) {
     const copy = (previousCopies ?? S().data().memoFlow?.copies)?.[selected];
     if (typeof copy?.text !== 'string' || !Number.isFinite(Date.parse(copy.at))) return { text: '', label: '这一天尚未复制' };
@@ -226,9 +226,13 @@
   }
   function copyStatus() {
     const el = $('memo-copy-status'); if (!el) return;
-    const last = S().data().memoFlow?.lastCopy;
+    const flow=S().data().memoFlow,last=flow?.lastCopy;
+    const confirm=$('memo-copy-confirm'),pending=flow?.compactPending;
+    confirm.hidden=!sendToSave&&(!pending||pending.id!==last?.id);
+    confirm.disabled=!!copyToSave;
+    confirm.textContent=sendToSave?'重试保存发送确认':'确认上次已发送';
     $('memo-copy-retry').hidden = !copyToSave;
-    el.textContent = copyToSave ? '文字已复制，复制位置尚未保存' : last ? '上次完整复制：' + naturalDay(last.at) + ' ' + clock(last.at) + ' · 复制不代表已发送' : '完整复制会补带遗漏内容；选区复制不更新记录';
+    el.textContent = copyToSave ? '文字已复制，复制位置尚未保存' : last ? '上次复制：' + naturalDay(last.at) + ' ' + clock(last.at) + (pending?.id===last.id?' · 待确认发送':'')+(flow?.compactConfirmed?'；发送基准 '+naturalDay(flow.compactConfirmed.at)+' '+clock(flow.compactConfirmed.at):'；未建立发送基准') : '完整复制会补带遗漏内容；选区复制不更新记录';
   }
   async function markCopied(quote) {
     copyToSave = quote;
@@ -245,8 +249,17 @@
     } catch (e) { App.ui.toast(e.message); }
     finally { copyStatus(); }
   }
-  async function copyFull() {
+  async function confirmSent(){
+    const f=S().data().memoFlow,p=f?.compactPending,id=sendToSave||p?.id;
+    if(!id||copying||copyToSave)return;
+    if(!sendToSave&&App.memoActions.busy())return App.ui.toast('请先完成当前保存');
+    if(!sendToSave&&p.id!==f.lastCopy?.id)return App.ui.toast('请先重新复制要确认的批次');
+    sendToSave=id;copyStatus();
+    try{const ok=await App.memoActions.commit(()=>App.memoReport.confirmCompactCore(id));if(!ok||S().data().memoFlow?.compactConfirmed?.id!==id)throw Error('发送确认尚未保存');sendToSave=null;App.ui.toast('已更新发送基准');}catch(e){App.ui.toast(e.message);}finally{copyStatus();}
+  }
+  async function copyFull(mode='original') {
     if(copying)return;
+    if(sendToSave){App.ui.toast('请先重试保存发送确认');return;}
     if(copyToSave){ App.ui.toast('请先重试保存上次复制位置'); return; }
     copying=true;
     try {
@@ -260,7 +273,7 @@
         }
         try {
           if (!S().data().memoFlow) return read(day) ? exportText([day]) : fallback;
-          quote=App.memoFlow.copyQuote(day);
+          quote=mode==='original'?App.memoFlow.copyQuote(day):App.memoReport.compactQuote(day,mode);
           return quote.text;
         } catch (e) {
           console.warn('完整复制汇总生成失败', e);
@@ -336,7 +349,10 @@
     $('memo-copy').onclick = () => { const p=savedSelection || App.memoEditor.selection(); savedSelection=null; return p && p.start!==p.end ? copyText(App.memoEditor.text().slice(p.start,p.end)) : App.ui.toast('请先选中文字'); };
     $('memo-copy-export').onclick=()=>App.app.switchView('memo-history');
     const paper=$('memo-editor').parentElement; paper.querySelectorAll('.memo-help').forEach(el=>paper.before(el));
-    $('memo-copy-full').onclick = copyFull;
+    $('memo-copy-full').onclick = ()=>copyFull('original');
+    $('memo-copy-delta').onclick=()=>copyFull('delta');
+    $('memo-copy-compact').onclick=()=>copyFull('compact');
+    $('memo-copy-confirm').onclick=confirmSent;
     $('memo-copy-retry').onclick = async e => {
       const button = e.currentTarget;
       if (!copyToSave) return;
@@ -351,7 +367,7 @@
     $('memo-export').onclick = exportRange;
     document.addEventListener('visibilitychange', () => { if (document.hidden) flush(); });
     window.addEventListener('pagehide', flush);
-    window.addEventListener('focus-storage', () => { statusText(); if (S().status().readOnly) $('memo-editor').contentEditable = 'false'; });
+    window.addEventListener('focus-storage', () => { statusText(); copyStatus(); if (S().status().readOnly) $('memo-editor').contentEditable = 'false'; });
     show(selected);
   }
   App.memo = { init, show, history, flush, busy, copyCurrent, copyFull, returnToday, selected: () => selected };

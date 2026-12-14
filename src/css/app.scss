@@ -652,3 +652,14 @@ body.framework-layout .legacy-host #memo-schedule-panel .schedule-toolbar [data-
 .q-dialog .legacy-host .task-action-modal .ma-enqueue:disabled{color:var(--muted);background:var(--card);}
 .q-dialog .legacy-host .task-action-modal [data-schedule-command=end]{min-height:44px;border:1px solid var(--line);color:var(--ink);background:var(--card);}
 .mw-exec-grid .mw-exec-item.mw-queue-next-focus{outline:2px solid var(--primary);outline-offset:1px;}
+
+/* 175.26: independent left-side timer and cross-date references. */
+body.framework-layout #mw-live.float-collapsed:not(.float-edge){left:12px!important;right:auto!important;}
+body.framework-layout #mw-live.float-edge{left:0!important;right:auto!important;border-radius:0 9px 9px 0;}
+#mw-live.float-edge::after{left:3px;right:auto;}
+.long-cross-date{margin-top:8px;border-top:1px dashed var(--line);padding-top:5px;}
+.long-cross-date>summary{font-size:11px;color:var(--muted);cursor:pointer;padding:5px 2px;}
+.long-cross-date .mw-original-day{display:block;font-size:10px;color:var(--muted);font-weight:500;}
+.memo-copy-options #memo-copy-confirm:not([hidden]){border-color:#167044;color:#167044;font-weight:650;}
+
+.long-cross-date .mw-cross-date-task{display:block;width:100%;text-align:start;white-space:normal;margin:3px 0;min-height:40px;}

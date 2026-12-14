@@ -245,6 +245,27 @@
   function taskItems(day,list){
     return A.memoSchedule.columnItems(day,list).concat((A.memoFlow.deferred?.(day,list)||[]).filter(x=>x.automatic)).map((x,i)=>({x,i})).sort((a,b)=>Number(a.x.done)-Number(b.x.done)||(list!=='extra'?Number(!!(b.x.deferred||A.memoFlow.isCarried(b.x.task)))-Number(!!(a.x.deferred||A.memoFlow.isCarried(a.x.task))):0)||(!a.x.done&&!a.x.deferred&&!b.x.deferred&&list==='required'?priorityWeight(b.x.task)-priorityWeight(a.x.task):0)||(!a.x.done&&list!=='required'?score(b.x.task,b.x.ref)-score(a.x.task,a.x.ref):0)||a.i-b.i).map(v=>v.x);
   }
+  // Read-only references outside the selected day. Never feed these into daily totals,
+  // eligibility, settlement, Gantt, or the execution queue.
+  function extraCarry(day){
+    if(day<M().userDay())return [];
+    const d=S().data(),dates=new Set(Object.keys(d.days||{}));
+    (d.queue||[]).forEach(t=>{if(t.assignment?.day)dates.add(t.assignment.day);});
+    const seen=new Set(),rows=[];
+    for(const source of [...dates].filter(M().validDate).sort()){
+      if(source===day)continue;
+      for(const x of A.memoSchedule.columnItems(source,'extra')){
+        if(!['task','queue'].includes(x.ref.kind)||x.done||x.task.archived||x.task.memoDismissed||x.task.memoReviewRoundId||A.memoRecurrence?.locate(x.ref))continue;
+        const k=A.memoSchedule.key(x.ref);if(seen.has(k))continue;seen.add(k);
+        rows.push({...x,originalViewDay:source});
+      }
+    }
+    return rows;
+  }
+  function extraCarryHTML(day){
+    const rows=extraCarry(day);
+    return rows.length?'<details class="long-cross-date" open><summary>其他日期未完成 · '+rows.length+'（不计本日）</summary>'+rows.map(x=>'<button type="button" class="btn mw-cross-date-task" data-long-ref="'+esc(JSON.stringify(x.ref))+'"><span>'+esc(x.task.text)+'</span><small class="mw-original-day">原安排 '+esc(x.originalViewDay)+'</small></button>').join('')+'</details>':'';
+  }
   function deferredHTML(x,compact=false){
     const t=x.task,current=A.memoSchedule.find(x.currentRef),attrs='data-deferred-source="'+esc(JSON.stringify(x.ref))+'"';
     return '<article class="'+(compact?'cal-task':'mw-task')+' mw-deferred" '+attrs+'><strong>'+esc(t.text)+'</strong><small class="mw-deferred-status">'+esc((current?.backfillDay&&((current.done||current.doneAt)))?'已补记完成至'+current.backfillDay+' · 原安排结束':(current?.memoAutoCarry||t.memoAutoCarry)?'已顺延至'+x.toDay+' · 原安排结束':'已改期至'+x.toDay+' · 原安排结束')+'</small>'+(x.legacy?'<small>旧延期记录，内容按现存记录展示</small>':'')+
@@ -266,13 +287,14 @@
         (t.groups||[]).forEach(g=>{const subs=g.subs||[];html+='<div class="t-ctx grp">🧩 '+esc(g.name||'任务组')+(subs.length?'（'+subs.filter(x=>x.done===true).length+'/'+subs.length+'）':'')+'</div>';subs.forEach(x=>{html+='<div class="t-ctx sub"><span>· '+esc(x.text)+(x.done===true?' ✓':x.done===false?' ✗':'')+'</span></div>';});});
         (t.subs||[]).forEach(x=>{html+='<div class="t-ctx sub"><span>· '+esc(x.text)+'（限'+esc(x.minutes)+'分）'+(x.done===true?' ✓':x.done===false?' ✗':'')+'</span></div>';});
         html+='</div>';
-      });return html;}const open=items.filter(x=>!doneFor(x.task,x.ref)),done=items.filter(x=>doneFor(x.task,x.ref));html+=(list==='extra'&&A.memoOrganize?A.memoOrganize.grouped(open,rows,true):rows(open))+(A.memoFinance?.planned(day,list,false)||'');html+=A.memoOrganize?.fold('overview:'+day+':'+list,rows(done),done.length)||'';if(list==='required')html+=A.memoGoals?.html(day,true)||'';html+='</div>';
+      });return html;}const open=items.filter(x=>!doneFor(x.task,x.ref)),done=items.filter(x=>doneFor(x.task,x.ref));html+=(list==='extra'&&A.memoOrganize?A.memoOrganize.grouped(open,rows,true):rows(open))+(A.memoFinance?.planned(day,list,false)||'');html+=A.memoOrganize?.fold('overview:'+day+':'+list,rows(done),done.length)||'';if(list==='required')html+=A.memoGoals?.html(day,true)||'';if(list==='extra')html+=extraCarryHTML(day);html+='</div>';
     });return html+'</div></section>';
   }
   function overviewClick(e,day){
     const goal=e.target.closest('[data-goal]');if(goal){e.preventDefault();e.stopImmediatePropagation();return A.memoGoals.editor(goal.dataset.goal);}
     if(e.target.closest('[data-goal-group],.three-round-header'))return;
     if(e.target.closest('[data-deferred-source]'))return;
+    const cross=e.target.closest('[data-long-ref]');if(cross){e.preventDefault();e.stopImmediatePropagation();return complete(JSON.parse(cross.dataset.longRef));}
     const quick=e.target.closest('[data-mw="exec-add"]');if(quick){e.preventDefault();e.stopImmediatePropagation();return execAdd(JSON.parse(quick.dataset.ref));}
     if(e.target.closest('summary,button,input,select,a'))return;if(window.getSelection()?.toString())return;
     const task=e.target.closest('[data-overview-ref]'),col=e.target.closest('[data-overview-list]');if(!col)return;
@@ -440,7 +462,7 @@
     const root=$('mw-details');if(!root)return;
     root.innerHTML='<h2>'+(pane==='extra'?'长期拓展':'详细任务管理')+' · '+esc(taskDay)+'</h2><div class="mw-full-list">' + (pane==='extra'?['extra']:['required', 'ideal', 'extra']).map(list => {
       const items = taskItems(taskDay,list);
-      return '<section class="mw-group" id="mw-column-'+list+'"><div class="mw-group-head"><h2>' + names[list] + '<small> · 待做 ' + (items.filter(x => !x.deferred&&!doneFor(x.task, x.ref)).length+(A.memoFinance?.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode!=='punch'&&x.n<x.r.target).length||0)) + ((A.memoFinance?.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode==='punch').length||0)?' · 监督 '+A.memoFinance.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode==='punch').length:'') + '</small></h2>' + button('add-' + list, '＋ 添加', 'aria-label="添加' + names[list] + '"') + '</div>' + categoryBody(items,taskDay,list) + (list==='required'?(A.memoGoals?.html(taskDay,false)||''):'') + (list === 'extra' ? (A.memoRecurrence?.registry()||'')+(A.memoReview?.registry()||'')+'<details class="mw-project-help"><summary>项目说明与已停用项目</summary><p class="hint">长期拓展是三栏分类；长期项目是持续任务实体；积分习惯仅为安排引用，不会生成第二条积分任务。一次性任务保留日期，每日推进项目可以停用。</p>' + (S().data().daily || []).filter(p => p.archived).map(p => '<p>' + esc(p.text) + button('restore-daily', '恢复基础任务', refAttrs({ kind: 'daily', id: p.id })) + '</p>').join('') + projects().filter(p => p.archived).map(p => '<p>' + esc(p.text) + button('restore-project', '恢复项目', refAttrs({ kind: 'project', id: p.id })) + '</p>').join('') + '</details>' : '') + '</section>';
+      return '<section class="mw-group" id="mw-column-'+list+'"><div class="mw-group-head"><h2>' + names[list] + '<small> · 待做 ' + (items.filter(x => !x.deferred&&!doneFor(x.task, x.ref)).length+(A.memoFinance?.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode!=='punch'&&x.n<x.r.target).length||0)) + ((A.memoFinance?.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode==='punch').length||0)?' · 监督 '+A.memoFinance.plans(taskDay).filter(x=>x.r.list===list&&A.memoPenalty?.policy(x.it,taskDay).mode==='punch').length:'') + '</small></h2>' + button('add-' + list, '＋ 添加', 'aria-label="添加' + names[list] + '"') + '</div>' + categoryBody(items,taskDay,list) + (list==='extra'?extraCarryHTML(taskDay):'') + (list==='required'?(A.memoGoals?.html(taskDay,false)||''):'') + (list === 'extra' ? (A.memoRecurrence?.registry()||'')+(A.memoReview?.registry()||'')+'<details class="mw-project-help"><summary>项目说明与已停用项目</summary><p class="hint">长期拓展是三栏分类；长期项目是持续任务实体；积分习惯仅为安排引用，不会生成第二条积分任务。一次性任务保留日期，每日推进项目可以停用。</p>' + (S().data().daily || []).filter(p => p.archived).map(p => '<p>' + esc(p.text) + button('restore-daily', '恢复基础任务', refAttrs({ kind: 'daily', id: p.id })) + '</p>').join('') + projects().filter(p => p.archived).map(p => '<p>' + esc(p.text) + button('restore-project', '恢复项目', refAttrs({ kind: 'project', id: p.id })) + '</p>').join('') + '</details>' : '') + '</section>';
     }).join('') + '</div>';
   }
   function renderLegacy() {
@@ -825,6 +847,7 @@
     $('schedule-active').before($('schedule-live')); const live = document.createElement('div'); live.id = 'mw-live'; live.append($('schedule-live'), $('schedule-active')); const controls = document.createElement('span'); controls.id = 'mw-live-controls'; live.appendChild(controls); document.querySelector('main').before(live);
     document.querySelector('.mn-grid').insertAdjacentHTML('beforeend','<button class="btn" id="mw-open-history">任务历史</button>');$('mw-open-history').onclick=()=>{$('mn-sheet')?.classList.add('hidden');A.app.switchView('tasks');showPane('history');};
     root.addEventListener('click', e => {
+      const cross=e.target.closest('[data-long-ref]');if(cross){e.preventDefault();e.stopImmediatePropagation();return complete(JSON.parse(cross.dataset.longRef));}
       const gantt=e.target.closest('[data-gantt-edit]');if(gantt){e.preventDefault();e.stopImmediatePropagation();const n=A.memoGantt?.locate(gantt.dataset.ganttEdit);if(!n)return A.ui.toast('任务已移动，请刷新');return editor(n.ref,n.ref.list||'extra');}
       const deferred=e.target.closest('[data-deferred-open],[data-deferred-backfill],[data-deferred-assign]');if(deferred){e.preventDefault();e.stopImmediatePropagation();if(deferred.hasAttribute('data-deferred-assign'))return assignmentEditor(JSON.parse(deferred.dataset.deferredAssign));return deferred.hasAttribute('data-deferred-open')?openDeferred(JSON.parse(deferred.dataset.deferredOpen)):A.memoFlow.backfill(JSON.parse(deferred.dataset.deferredBackfill),deferred.dataset.deferredDay);}
       const goal=e.target.closest('[data-goal]');if(goal){e.preventDefault();e.stopImmediatePropagation();return A.memoGoals.editor(goal.dataset.goal);}
@@ -873,6 +896,6 @@
     A.memoReview?.init();A.memoRecurrence?.init();
     render();
   }
-  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execMenu, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
+  A.memoWorkspace = { viewDay: () => taskDay, clearPinsCore, currentQueueItem, selectQueueCore, advanceQueueCore, endQueueCore, waitingQueue, clearExecCore, captureQueueAdvance, queueSettled, timerStarted, timerEnded, pruneExec, execAdd, execHas, execMenu, execHTML, setDay, celebrateRequired, assignmentEditor, complete, score, scoreBand, priorityWeight, priorityLabel, deferredHTML, taskItems, extraCarry, pendingRows, waitingRow, overviewHTML, overviewClick, init, render, enter, leave, returnToday, showPane, editor, sortedQueue, orderQueue, moveQueue, saveTiming, projects, renderHistory, renderReview };
 })();
 

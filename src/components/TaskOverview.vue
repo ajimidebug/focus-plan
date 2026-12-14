@@ -87,7 +87,7 @@ const columns=computed(()=>{void props.revision;return lists.filter(col=>col.key
  const habitDone=habits.filter((h:any)=>h.achieved&&!h.continuing)
  const families=A().store.data().memoTaskGroups||[]
  const grouped=[{id:'',name:'未分组'},...families].map(g=>({...g,rows:normal.filter((x:any)=>(families.some((f:any)=>f.id===x.task.memoGroup)?x.task.memoGroup:'')===g.id)})).filter(g=>g.rows.length)
- return {...col,progress:A().memoFinance.column(props.day,col.key,true),normal,late,historical,finished,habitActive,habitDone,grouped,completeCount:finished.length+habitDone.length}
+ return {...col,progress:A().memoFinance.column(props.day,col.key,true),normal,late,historical,finished,habitActive,habitDone,grouped,crossDate:col.key==='extra'?A().memoWorkspace.extraCarry(props.day):[],completeCount:finished.length+habitDone.length}
 })})
 </script>
 <template>
@@ -142,6 +142,10 @@ const columns=computed(()=>{void props.revision;return lists.filter(col=>col.key
         <details v-if="col.historical.length" class="mw-history-section" :open="expanded(foldedKey(day,col.key,'history'))" @toggle="remember(foldedKey(day,col.key,'history'),$event)">
           <summary>逾期顺延记录（{{col.historical.length}}）</summary>
           <OverviewTask v-for="x in col.historical" :key="JSON.stringify(x.ref)" :x="x" :category="col.key" />
+        </details>
+        <details v-if="col.crossDate.length" class="long-cross-date" open data-no-column-add>
+          <summary>其他日期未完成 · {{col.crossDate.length}}（不计本日）</summary>
+          <OverviewTask v-for="x in col.crossDate" :key="JSON.stringify(x.ref)" :x="x" :category="col.key" />
         </details>
         <q-btn flat dense no-caps class="overview-add" :aria-label="'概览：添加'+col.name+'任务'" @click.stop="A().memoWorkspace.editor(null,col.key)">＋ 添加</q-btn>
       </TaskColumn>

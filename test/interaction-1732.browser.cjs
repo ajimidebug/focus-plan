@@ -74,7 +74,7 @@ async function run(){
    check(new Set(stamped.colors).size===3,'time rest and supplement use distinct harmonious colors '+width);
    await page.evaluate(()=>Object.defineProperty(navigator,'clipboard',{configurable:true,value:{writeText:async text=>{window.__toolbarCopy=text;}}}));
    await page.locator('#memo-copy-menu>summary').click();
-   check(await page.locator('.memo-popup-layer .memo-copy-options>button').first().getAttribute('id')==='memo-copy-full','full copy is first menu action '+width);
+   check(await page.locator('.memo-popup-layer .memo-copy-options>button').first().getAttribute('id')==='memo-copy-delta','incremental copy is first menu action '+width);
    await page.locator('#memo-copy-full').click();await page.waitForFunction(()=>!!window.__toolbarCopy);
    check((await page.evaluate(()=>window.__toolbarCopy)).includes(beforeStamp),'full copy menu retains complete memo content '+width);
    check(await page.locator('.memo-popup-layer').isHidden(),'copy closes popup '+width);

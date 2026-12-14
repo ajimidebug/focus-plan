@@ -275,6 +275,7 @@
   function copyQuote(day){const quote=noteCopyQuote(day);return A.memoReport?A.memoReport.attach(quote):quote;}
   function markCopyCore(quote) {
     A.memoReport?.mark(quote);
+    A.memoReport?.stageCompact?.(quote);
     const f = state(); if(quote.baseline)f.copyCarry={day:quote.carryDay,selectedDay:quote.day,baseline:quote.baseline}; Object.entries(quote.snapshots).forEach(([day, snapshot]) => { f.copies[day] = Object.assign({}, snapshot, { at: quote.at }); });
     // Checkpoints already live in their dedicated fields; replay only needs the exact copied text.
     f.lastCopy = {id:quote.id,day:quote.day,text:quote.text,at:quote.at};

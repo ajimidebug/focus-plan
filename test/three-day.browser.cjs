@@ -19,6 +19,12 @@ const server=http.createServer((req,res)=>{
   await switcher.getByRole('button',{name:'拓展',exact:true}).click();
   assert.equal(await page.locator('.framework-overview [data-overview-list=extra]').count(),1);
   assert.equal(await page.locator('.three-day-column').count(),0);
+  await page.evaluate(async()=>{const day=App.memoCore.userDay();await App.memoActions.commit(()=>App.store.getDay(day).tasks.extra.push({id:'long-cross-test',text:'跨日长期测试',points:1}));App.memoWorkspace.render();});
+  await page.locator('[data-mw=tomorrow]').click();
+  const cross=page.locator('.long-cross-date .overview-task').filter({hasText:'跨日长期测试'});await cross.waitFor({state:'visible'});
+  assert.match(await cross.innerText(),/原安排 2026-11-16/);
+  assert.equal(await page.evaluate(()=>App.memoFinance.column('2026-11-17','extra').items.some(x=>x.title==='跨日长期测试')),false,'cross-date reference does not count toward tomorrow');
+  await page.locator('[data-mw=today]').click();
   await switcher.getByRole('button',{name:'三日',exact:true}).click();
   await page.locator('.three-round-header .cal-col-head').click();
   assert(await page.locator('.mw-task-editor #mw-title').isVisible());
