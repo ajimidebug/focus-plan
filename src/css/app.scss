@@ -189,7 +189,7 @@ body.framework-layout .shell-save-status { font-size:10px; line-height:1.2; padd
 
 /* Floating timer's passive surface must not block task buttons behind it.
    Its actual controls remain interactive. */
-body.framework-layout #mw-live{pointer-events:none;}
+body.framework-layout #mw-live{pointer-events:auto;overscroll-behavior:contain;cursor:pointer;}
 body.framework-layout #mw-live button{pointer-events:auto;}
 
 
@@ -609,7 +609,7 @@ body #mw-live.float-collapsed:not(.float-edge){width:min(264px,calc(100vw - 24px
 @media(max-height:400px){#mw-live.float-collapsed:not(.float-edge) .float-toggle,#mw-live.float-collapsed:not(.float-edge) .float-modes .btn{min-height:30px;}#mw-live.float-collapsed:not(.float-edge) .float-pending-note{display:none;}}
 
 /* Queue controls retain the hit area behind non-interactive timer text. */
-body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary{pointer-events:none;cursor:default;}
+body[data-view="tasks"] #mw-live.float-collapsed:not(.float-edge) .float-summary{pointer-events:auto;cursor:pointer;}
 
 /* Paused forecast keeps the original extent until the active task changes. */
 .schedule-chart .schedule-smart-frozen .schedule-time-box{border-color:#a86208!important;}

@@ -112,9 +112,12 @@ document.addEventListener('focusout', e => { if (e.target?.id === 'memo-editor')
 document.addEventListener('click', e => {
  const mode=e.target.closest('[data-float-mode]');
  if(mode){e.preventDefault();e.stopImmediatePropagation();setMode(mode.dataset.floatMode==='full'&&viewMode==='full'?'mini':mode.dataset.floatMode);return;}
+ const root=e.target.closest('#mw-live');if(!root)return;
  const b=e.target.closest('[data-float-toggle],#mw-live .float-summary');
- if(!b)return;e.preventDefault();e.stopImmediatePropagation();
-  manage();
+ // Keep the timer command dispatcher and native controls independent.
+ if(!b&&e.target.closest('button,input,select,textarea,a,[data-schedule-command]'))return;
+ e.preventDefault();e.stopImmediatePropagation();
+ if(viewMode==='edge')setMode('mini');else manage();
 },true);
 document.addEventListener('keydown',e=>{if(e.target.matches?.('#mw-live .float-summary')&&['Enter',' '].includes(e.key)){e.preventDefault();manage();return;}if(e.key==='Escape'&&viewMode==='full'&&!document.querySelector('.modal'))setMode('mini');});
 A.memoFloat={update,place,setMode,manage};

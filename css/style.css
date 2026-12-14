@@ -2378,7 +2378,7 @@ body #mw-live.float-empty,body #mw-live:has(#schedule-active[hidden]),body:has(#
 #mw-live.float-overtime .float-meter-text{color:#b53e36;}
 #mw-live[data-status="paused"] .float-meter-fill{opacity:.38;}
 #mw-live[data-status="paused"] .float-current{color:var(--muted);}
-body[data-view="memo"] #mw-live,body[data-view="memo-history"] #mw-live,body[data-view="checkin"] #mw-live{pointer-events:none;}
+body[data-view="memo"] #mw-live,body[data-view="memo-history"] #mw-live,body[data-view="checkin"] #mw-live{pointer-events:auto;}
 body:is([data-view="memo"],[data-view="memo-history"],[data-view="checkin"]) #mw-live button{pointer-events:auto;}
 body #mw-live.float-editor-focus{opacity:.9;}
 #memo-editor{padding-bottom:34px;scroll-padding-bottom:34px;}

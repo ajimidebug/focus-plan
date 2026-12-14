@@ -32,12 +32,13 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>window.scrollTo({top:200,behavior:'instant'}));await page.clock.runFor(1100);
   const floatAfter=await page.locator('#mw-live').boundingBox();assert(Math.abs(floatBefore.y-floatAfter.y)<2,'scroll does not move floating timer');
   await page.evaluate(()=>window.scrollTo({top:0,behavior:'instant'}));
-  await page.locator('#mw-live [data-float-toggle]').click();
+  assert(await page.evaluate(()=>{const root=document.querySelector('#mw-live'),r=root.getBoundingClientRect();return [[r.left+5,r.top+5],[r.left+r.width/2,r.top+r.height/2],[r.left+r.width-5,r.bottom-5]].every(([x,y])=>root.contains(document.elementFromPoint(x,y)));}),'entire timer hit area belongs to timer');
+  await page.locator('#mw-live .float-summary').click();
   await page.locator('.task-action-modal').waitFor({state:'visible'});
   await page.locator('.task-action-modal [data-act=cancel]').click();
   await page.locator('.modal').waitFor({state:'detached'});
   assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='nav-a'&&s.status==='running')),'cancel shared task management preserves running session');
-  await page.locator('#mw-live [data-float-toggle]').click();
+  await page.locator('#mw-live .float-meter-track').click();
   await page.locator('.task-action-modal [data-schedule-command=end]').click();
   await page.getByRole('button',{name:'确认结束',exact:true}).click();
   await page.waitForFunction(()=>App.memoSchedule.state().sessions.every(s=>s.status==='ended'));
