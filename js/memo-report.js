@@ -219,8 +219,8 @@ function compactQuote(day,mode='delta'){
  for(const e of d.memoEvents||[]){const k=e.noteDay||e.sourceDay;if(M().validDate(k)&&k<=day)(events[k]||=[]).push(e);}
  const dates=new Set([...days(),...Object.keys(execution),...Object.keys(ledger),...Object.keys(events),...Object.keys(old?.days||{}),...Object.keys(f.reportFacts?.days||{}),...Object.keys(f.copies||{}),...['daily','memoProjects','checkins'].flatMap(k=>(d[k]||[]).flatMap(t=>Object.keys(t.days||{}))),...(d.memoRecurrence?.occurrences||[]).map(o=>o.day),day]);
  const pendingHistory=!old&&sendable?f.compactPending?.historyPending||{}:{},historyPending={},snapshot={days:Object.create(null),plan:compactPlan(day)},snapshots={},lines=[
-  '===== '+day+' · '+(full?'精简全文':'增量更新')+' · 批次 '+at+' =====',
-  '北京时间04:00分日；✓完成 ○待做 ↶撤销；按标识替换更新，移除不等于完成。计时按片段及区间去重。'+(old?'基准：'+confirmed.at+(full?'；当前日与计划为完整状态，历史仅列变化。':'；未列变化的记录沿用此前状态。'):'首次建立当前日基准；旧历史并非已确认发送，仅补带旧复制基准可识别的变化及流程启用后的未复制笔记。')
+  '===== '+day+' · '+(full?'精简全文':'当天全文＋增量更新')+' · 批次 '+at+' =====',
+  '北京时间04:00分日；✓完成 ○待做 ↶撤销；按标识替换更新，移除不等于完成。计时按片段及区间去重。'+(old?'基准：'+confirmed.at+(full?'；当前日与计划为完整状态，历史仅列变化。':'；当前日为完整状态，替换此前该日汇总与笔记；计划和历史仅列变化，未列者沿用此前状态。'):'首次建立当前日基准；旧历史并非已确认发送，仅补带旧复制基准可识别的变化及流程启用后的未复制笔记。')
  ];
  for(const k of [...dates].filter(x=>M().validDate(x)&&x<=day).sort()){
   const fact=facts(k),ex=execution[k]||emptyExecution(),next=compactDay(k,ex,ledger[k]||[],events[k]||[],fact);
@@ -232,17 +232,20 @@ function compactQuote(day,mode='delta'){
   const oldFinanceChanged=!!legacyLedger&&stable(oldLedger.map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))))!==stable((ledger[k]||[]).map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))));
   const historyChanged=!!legacyFact&&stable(legacyFact)!==stable(fact)||!!legacyExecution&&stable(legacyExecution)!==stable(ex)||oldFinanceChanged;
   const carryRows=!!pendingHistory[k]?.rows,carryNote=!!pendingHistory[k]?.note;
-  const rows=initialHistorical?(historyChanged||carryRows?compactDiff({},next.rows,true):[]):compactDiff(prior?.rows,next.rows,full&&current||!prior);
+  const rows=initialHistorical?(historyChanged||carryRows?compactDiff({},next.rows,true):[]):compactDiff(prior?.rows,next.rows,current||!prior);
+  // The selected user day is always self-contained. Explicitly distinguish
+  // a removed item from a completed one without duplicating unchanged rows.
+  if(current&&prior)for(const key of Object.keys(prior.rows).sort())if(!Object.hasOwn(next.rows,key))rows.push('移除该日记录（可能改期或删除）：'+prior.rows[key]+'〔'+JSON.parse(key).map(idText).join('/')+'〕');
   const beforeNote=prior?.note?.rendered??(initialHistorical?legacyCopy?.rendered||'':'');
   const noteChanged=next.note.rendered!==beforeNote;
-  const emitNote=(full&&current)||carryNote||(noteChanged&&(!initialHistorical||legacyCopy||k>=f.startedDay));
+  const emitNote=current||carryNote||(noteChanged&&(!initialHistorical||legacyCopy||k>=f.startedDay));
   if(initialHistorical&&(historyChanged||carryRows||emitNote))historyPending[k]={rows:historyChanged||carryRows,note:emitNote};
   if(rows.length||emitNote||current||initialHistorical&&(historyChanged||carryRows)){
    if(initialHistorical&&(historyChanged||carryRows))rows.unshift('历史汇总修订（本日任务／流水／计时状态以此为准）');
    lines.push('【'+k+'】'+next.summary,...rows);
    if(emitNote){
-    const append=!(full&&current)&&!carryNote&&beforeNote&&next.note.rendered.startsWith(beforeNote);
-    lines.push((append?'随手记新增：':beforeNote?'随手记修订（替换该日）：':'随手记全文：')+'\n'+(append?next.note.rendered.slice(beforeNote.length):next.note.rendered||'（空）'));
+    const append=!current&&!carryNote&&beforeNote&&next.note.rendered.startsWith(beforeNote);
+    lines.push((current?'随手记全文（替换该日）：':append?'随手记新增：':beforeNote?'随手记修订（替换该日）：':'随手记全文：')+'\n'+(append?next.note.rendered.slice(beforeNote.length):next.note.rendered||'（空）'));
     snapshots[k]=next.note;
    }
   }
@@ -250,7 +253,7 @@ function compactQuote(day,mode='delta'){
  const plan=compactDiff(old?.plan,snapshot.plan,full,true);
  if(plan.length)lines.push('【轮次／甘特／截止变化】',...plan);
  if(!full&&!plan.length)lines.push('计划无变化。');
- lines.push('以上为保存状态的差异，非完整操作日志；复制不代表已发送或归档。');
+ lines.push('以上为所选用户日完整保存状态及计划／历史差异，非完整操作日志；复制不代表已发送或归档。');
  const id=S().uid();
  return {id,day,at,text:lines.join('\n'),snapshots,compactSnapshot:sendable?snapshot:null,historyPending};
 }

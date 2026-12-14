@@ -200,7 +200,7 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(async()=>{const day=App.memoCore.userDay();await App.memoActions.commit(()=>App.store.getDay(day).tasks.ideal.push({id:'delta-new',text:'仅新增测试',points:1}));});
   await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-delta').click();
   await page.waitForFunction(()=>App.store.data().memoFlow.compactPending&&!App.memoActions.busy());
-  const delta=await page.evaluate(()=>window.__compactCopy);assert.match(delta,/增量更新/);assert.match(delta,/仅新增测试/);assert(!delta.includes('智能预计验收'),'unchanged task omitted');
+  const delta=await page.evaluate(()=>window.__compactCopy);assert.match(delta,/增量更新/);assert.match(delta,/仅新增测试/);assert(delta.includes('智能预计验收'),'unchanged same-day task and timing are retained');
   await page.locator('#memo-copy-menu>summary').click();await page.locator('#memo-copy-delta').click();
   await page.waitForFunction(()=>App.store.data().memoFlow.compactPending&&!App.memoActions.busy());
   assert.match(await page.evaluate(()=>window.__compactCopy),/仅新增测试/,'unconfirmed delta is still included');

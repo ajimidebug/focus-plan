@@ -18,17 +18,31 @@ test('unsent initial historical note is never lost on another copy',()=>{
  const again=x.q();assert.match(again.text,/旧日补记/);x.send(again);
  assert(!x.q().text.includes('旧日补记'));
 });
-test('confirmed delta, same-name identities, completion, removal and note revisions',()=>{
+test('same-day full snapshot retains unchanged tasks and notes, and distinguishes removal',()=>{
  const x=fixture(),day='2026-12-14',a=x.add(day,'任务甲'),b=x.add(day,'任务乙');x.note(day,'原文');
- x.send(x.q());assert(!x.q().text.includes('任务甲'));
+ x.send(x.q());assert.match(x.q().text,/任务甲/);assert.match(x.q().text,/原文/);
  a.done=true;b.note='新备注';x.note(day,'替换后的正文');x.add(day,'任务丙');
- const q=x.q();assert.match(q.text,/完成：✓ 理想 任务甲/);assert.match(q.text,/新备注/);assert.match(q.text,/随手记修订/);assert.match(q.text,/任务丙/);x.copy(q);
+ const q=x.q();assert.match(q.text,/✓ 理想 任务甲/);assert.match(q.text,/新备注/);assert.match(q.text,/随手记全文/);assert.match(q.text,/任务丙/);x.copy(q);
  assert.match(x.q().text,/任务丙/);x.send(x.q());a.done=false;x.tasks[day].ideal.splice(1,1);
- const next=x.q();assert.match(next.text,/撤销／恢复待做/);assert.match(next.text,/移除该日记录/);
+ const next=x.q();assert.match(next.text,/○ 理想 任务甲/);assert.match(next.text,/移除该日记录/);
 });
 test('cross-day confirmation and historical preview cannot replace sent baseline',()=>{
  const x=fixture(),day='2026-12-14';x.add(day,'旧任务');x.note(day,'旧正文');x.send(x.q());
  const old=x.flow.compactConfirmed.id;x.today('2026-12-15');x.note(day,'旧正文\n跨日追加');x.add('2026-12-15','新任务');
  const p=x.q('compact',day);x.copy(p);assert.throws(()=>x.A.memoReport.confirmCompactCore(p.id));assert.equal(x.flow.compactConfirmed.id,old);
  const next=x.q();assert.match(next.text,/跨日追加/);assert.match(next.text,/新任务/);x.send(next);assert(!x.q().text.includes('跨日追加'));
+});
+
+test('repeat same day sends full selected-day timers and notes, but only changed plans and history',()=>{
+ const x=fixture(),day='2026-12-14',prior='2026-12-13';
+ x.add(day,'当天任务保留');x.note(day,'当天笔记完整');x.add(prior,'旧任务不重复');
+ const stamp=Date.parse(day+'T08:00:00+08:00');
+ x.timers[day]={actualMs:60000,segments:[{id:'stable-timer:0',title:'当天计时保留',start:stamp,end:stamp+60000,status:'未完成',rawStart:stamp,rawEnd:stamp+60000,ongoing:false,clipped:false,overlap:false}]};
+ const row={key:'once:plan-test',title:'未变化甘特',start:20800,end:20801,inferred:false,achieved:false,task:{note:''}};
+ x.A.memoGantt.model=()=>({rows:[row]});
+ const first=x.q();assert.match(first.text,/未变化甘特/);x.send(first);
+ const again=x.q();assert.match(again.text,/当天任务保留/);assert.match(again.text,/当天计时保留/);assert.match(again.text,/当天笔记完整/);assert(!again.text.includes('未变化甘特'));assert(!again.text.includes('旧任务不重复'));
+ row.title='已修改甘特';x.note(prior,'旧日补记新内容');
+ const changed=x.q();assert.match(changed.text,/已修改甘特/);assert.match(changed.text,/旧日补记新内容/);x.copy(changed);
+ assert.match(x.q().text,/已修改甘特/);x.send(x.q());assert(!x.q().text.includes('已修改甘特'));assert(!x.q().text.includes('旧日补记新内容'));
 });
