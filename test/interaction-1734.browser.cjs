@@ -52,6 +52,10 @@ async function run(){
    const exported=await page.evaluate(day=>App.memoFlow.copyQuote(day),day);
    check(exported.text.includes('09:10:00 — 2026-10-29 09:35:00')&&exported.text.includes('10:00:00 — 2026-10-29 10:18:00'),'unfinished copied with both exact intervals '+width);
    check(exported.factSnapshot.execution[day].actualMs===43*60000,'copied time excludes gaps '+width);
+   // Access the covered task using the existing visible side-collapse control.
+   await page.locator('#mw-live [data-float-mode="edge"]').click();
+   check(await page.locator('#mw-live.float-edge').isVisible(),'side mode reveals underlying tasks '+width);
+   await page.locator('[data-overview-ref]').first().evaluate(el=>el.scrollIntoView({block:'center',behavior:'instant'}));
    await page.locator('[data-overview-ref]').first().click();
    await page.locator('.modal').waitFor({state:'visible'});await page.locator('.modal').evaluate(e=>e.getAnimations().forEach(a=>a.finish()));
    check(await page.locator('.task-action-modal .modal-actions #ma-timer').count()===1,'original timer moved into footer '+width);

@@ -182,6 +182,9 @@ const server=http.createServer((req,res)=>{
   await page.evaluate(()=>App.app.switchView('memo'));
   await page.locator('#memo-backfill').click();await page.waitForFunction(()=>!App.memoActions.busy()&&App.memoEditor.text().includes('【补记】'));
   assert.equal(await page.locator('#memo-backfill').textContent(),'补记');
+  await page.locator('#mw-live [data-float-mode="edge"]').click();
+  assert(await page.locator('#mw-live.float-edge').isVisible(),'side collapse frees the note toolbar');
+  assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.ref.id==='smart-unestimated'&&s.status==='running')),'collapse never interrupts active timing');
   for(const [width,height] of [[320,640],[390,844],[550,350]]){
     await page.setViewportSize({width,height});
     const before=await page.locator('.memo-toolbar').boundingBox();

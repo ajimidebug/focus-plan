@@ -129,7 +129,8 @@ try {
         active:App.memoSchedule.state().sessions.some(s=>s.status==='running')
       }));
       assert.equal(focusState.folded,true,'memo editing temporarily compacts float');
-      assert.equal(focusState.pointer,'none','floating background does not steal memo touches');
+      assert.equal(focusState.pointer,'auto','visible floating timer captures touches instead of passing them through');
+      assert(await page.evaluate(()=>{const root=document.querySelector('#mw-live'),r=root.getBoundingClientRect();return root.contains(document.elementFromPoint(r.left+5,r.top+5));}),'floating timer padding intercepts touch');
       assert.equal(focusState.active,true,'memo focus never pauses the running session');
       await page.evaluate(()=>{
         const live=App.memoSchedule.state().sessions.find(s=>s.status==='running');
@@ -138,6 +139,9 @@ try {
       });
       assert.equal(await page.locator('#mw-live.float-overtime').count(),1);
       assert.match(await page.locator('#float-meter .float-meter-text').innerText(),/超时/);
+      await page.locator('#mw-live [data-float-mode="edge"]').click();
+      assert(await page.locator('#mw-live.float-edge').isVisible(),'timer can be tucked away without stopping');
+      assert(await page.evaluate(()=>App.memoSchedule.state().sessions.some(s=>s.status==='running')),'tucking away preserves running timer');
       await page.evaluate(()=>App.app.switchView('checkin'));
       await page.waitForSelector('.memo-bank [data-finance-export]');
       const exportInfo=await page.evaluate(()=>({
