@@ -24,7 +24,8 @@ const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://lo
    const colors=await page.locator('#float-meter .float-meter-track').evaluate(e=>{const p=e.querySelector('.float-meter-previous'),c=e.querySelector('.float-meter-fill');return {p:parseFloat(p.style.width),c:parseFloat(c.style.width),left:parseFloat(c.style.left),a:getComputedStyle(p).backgroundColor,b:getComputedStyle(c).backgroundImage};});
    check(Math.abs(colors.p-100/3)<.01&&Math.abs(colors.c-100/12)<.01&&colors.left===colors.p,'two proportional nonoverlapping session colors '+width+' '+theme);
    check(colors.b.includes('linear-gradient')&&colors.a!=='rgba(0, 0, 0, 0)','both colors drawn '+width+' '+theme);
-   check((await page.locator('#mw-live .float-current').innerText()).includes('0:25:00'),'collapsed headline is cumulative '+width);
+   check((await page.locator('#mw-live .float-current').innerText())==='本次 0:05:00','collapsed headline is current '+width+' '+theme);
+   check((await page.locator('#mw-live .float-clock').innerText())==='累计 0:25:00','collapsed lower clock is cumulative '+width+' '+theme);
    const bar=page.locator('#mw-today .mw-overview [data-overview-list="ideal"] .mw-column-meter');
    check((await bar.getAttribute('aria-label')).startsWith('理想任务：1/3，未完成延期0项；'),'deferred count excludes completed target '+width);
    check(await bar.locator('.mw-column-deferred').evaluate(e=>parseFloat(e.style.width)===0),'manual reschedule has no overdue segment '+width);

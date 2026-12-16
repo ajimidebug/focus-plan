@@ -57,7 +57,10 @@ async function run(){
    check(await floatTrack.getAttribute('role')==='img','floating ruler switches to cumulative time scale '+width);
    check(await page.evaluate(id=>App.memoSchedule.state().sessions.length===1&&App.memoSchedule.state().sessions[0].id===id,session),'threshold never creates a session '+width);
    check(await floatTrack.evaluate(e=>parseFloat(getComputedStyle(e,'::before').width)>=3),'visible state marker at first overtime second '+width);
-   check((await page.locator('#mw-live .float-clock').innerText()).includes('超时'),'collapsed overtime text visible '+width);
+   const totals=await floatTrack.evaluate(e=>({total:Number(e.dataset.totalMs),current:Number(e.dataset.currentMs)}));
+   const clock=ms=>{const s=Math.floor(ms/1000);return Math.floor(s/3600)+':'+String(Math.floor(s/60)%60).padStart(2,'0')+':'+String(s%60).padStart(2,'0');};
+   check((await page.locator('#mw-live .float-clock').innerText())==='累计 '+clock(totals.total),'collapsed cumulative text visible during overtime '+width);
+   check((await page.locator('#mw-live .float-current').innerText())==='本次 '+clock(totals.current),'collapsed current text visible during overtime '+width);
    check(await floatTrack.evaluate(e=>getComputedStyle(e).backgroundImage.includes('linear-gradient')),'overtime has highlighted background region '+width);
    if(width===390){
     await page.evaluate(()=>{window.__save=App.store.save;App.store.save=async()=>false;});await page.locator('#ma-timer').click();
