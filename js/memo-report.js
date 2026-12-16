@@ -24,7 +24,7 @@ function reviewFacts(day){return (S().data().memoReview?.rounds||[]).filter(r=>M
 function facts(day){const fact={three:A.memoThree?.projection(day).rows.map(x=>({id:x.id,title:x.text,done:x.done,delayed:x.delayed,note:x.task?.note||''}))||[],columns:['required','ideal','extra'].map(k=>({list:k,items:column(day,k).items.slice().sort((a,b)=>a.id.localeCompare(b.id))})),habits:(S().data().checkins||[]).filter(t=>t.days?.[day]).map(t=>({id:t.id,title:t.text,count:t.days[day]})).sort((a,b)=>a.id.localeCompare(b.id)),goals:(A.memoGoals?.at(day)||[]).map(g=>({id:g.id,name:g.name,due:g.due})).sort((a,b)=>String(a.id).localeCompare(String(b.id)))};const notes=(S().data().memoEvents||[]).filter(e=>e.active&&e.sourceDay===day&&e.remark?.trim()).map(e=>({id:e.id,remark:e.remark}));if(notes.length)fact.completionRemarks=notes;const periods=(S().data().memoRecurrence?.occurrences||[]).filter(o=>o.day===day).map(o=>({id:o.id,status:o.status,reason:o.reason||''}));if(periods.length)fact.periods=periods;const reviews=reviewFacts(day);if(reviews.length)fact.reviews=reviews;return fact;}
 function planFacts(day){
  const rounds=(A.memoThree?.rounds?.()||[]).filter(r=>r.end>=day).map(r=>A.memoThree.projection(r.start)).filter(p=>p?.round).map(p=>({start:p.round.start,end:p.round.end,historical:p.historical,future:!!p.future,rows:p.rows.map(x=>({id:x.id,title:x.text,done:x.done,delayed:x.delayed,note:p.historical?x.note||'':x.task?.note||'',due:x.due||'',manual:!!x.manual,kind:x.kind,overallDone:!!x.overallDone}))}));
- const gantt=(A.memoGantt?.model().rows||[]).map(x=>({id:x.key,title:x.title,start:x.start===null?'':new Date(x.start*86400000).toISOString().slice(0,10),end:x.end===null?'':new Date(x.end*86400000).toISOString().slice(0,10),inferred:x.inferred,done:x.achieved,note:x.task.note||''}));
+ const gantt=(A.memoGantt?.model().rows||[]).map(x=>({id:x.key,title:x.title,start:x.start===null?'':new Date(x.start*86400000).toISOString().slice(0,10),end:x.end===null?'':new Date(x.end*86400000).toISOString().slice(0,10),inferred:x.inferred,done:x.achieved,note:x.task.note||'',completedAt:x.task.memoGanttCompletedAt||x.task.doneAt||x.task.summary?.at||x.task.doneDay||''}));
  return {pending:(A.memoThree?.pending?.()||[]).map(x=>({title:x.text,note:x.note||'',due:x.due||''})),rounds,gantt,deadlines:A.memoGantt?.deadlines()||[]};
 }
 function planLines(day){
@@ -138,8 +138,8 @@ function mark(q){
  f.reportCopies=Object.assign({},f.reportCopies,q.reportSnapshots);f.reportCarry={day:M().userDay(),selected:q.day,base:q.reportBase};
  if(q.factSnapshot){f.reportFacts=clone(q.factSnapshot);f.factCarry={day:M().userDay(),selected:q.day,base:clone(q.factBase)};}
 }
-// Compact exports use a separate, explicit sent checkpoint. The older full-copy
-// path and its migration/red-line semantics stay intact. These are projections only.
+// Compact exports use successful-copy snapshots with a fixed user-day baseline.
+// The original full-copy path and its red-line semantics stay intact.
 const names={required:'必做',ideal:'理想',extra:'长期'};
 const sym=x=>x?'✓':'○';
 const idText=x=>{try{const p=JSON.parse(x);if(Array.isArray(p))return p.slice(0,2).join(':');}catch{}return String(x);};
@@ -165,7 +165,7 @@ function compactPlan(day){
   const match=p.gantt.find(g=>g.id===x.key&&g.end===x.due&&!g.inferred&&g.done===!!x.done);
   if(!match)put(map,['截止',x.key||x.id||x.title],x.due+' '+sym(x.done)+' '+x.title);
  }
- return map;
+ return {rows:map,gantt:p.gantt};
 }
 function compactDay(day,execution,dayLedger,events,fact){
  const rows=Object.create(null);
@@ -209,62 +209,158 @@ function compactDiff(old={},next={},full=false,plan=false){
  if(!full)for(const key of Object.keys(old).sort())if(!Object.hasOwn(next,key))lines.push((plan?'移出当前计划范围／移除：':'移除该日记录（可能改期或删除）：')+old[key]+'〔'+JSON.parse(key).map(idText).join('/')+'〕');
  return lines;
 }
+const emptyNote=()=>({text:'',rendered:'',revision:0});
+const prevDay=day=>new Date(Date.parse(day+'T00:00:00Z')-86400000).toISOString().slice(0,10);
+const dayStart=day=>Date.parse(day+'T04:00:00+08:00');
+const stamp=value=>typeof value==='number'?value:Date.parse(M().validDate(value)?value+'T04:00:00+08:00':value);
+const keyParts=key=>JSON.parse(key);
+function repeatKind(key){
+ const [kind,id]=keyParts(key);
+ if(kind==='打卡')return 'habit';
+ if(kind==='任务'&&id.startsWith('habit:'))return 'habit';
+ if(kind==='任务'){try{const p=JSON.parse(id);if(['project','daily','checkin'].includes(p[0]))return p[0];}catch{}}
+ return '';
+}
+// Historical rows are compared by business facts, not live labels or global
+// configuration projected retroactively onto earlier days.
+function historicalValue(key,value){
+ const [kind]=keyParts(key),repeat=repeatKind(key);
+ if(repeat==='habit')return value.match(/｜(?:监督 )?(\d+)(?:\/\d+)?次/)?.[1]??value.match(/ (\d+)次$/)?.[1]??value;
+ if(repeat)return value.startsWith('✓ ')?'done':'pending';
+ if(kind==='完成记录')return value.split('\n历史执行快照（与片段去重）：')[0];
+ if(kind==='计时'){const interval=value.match(/｜(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d~\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)｜(\d+分\d{2}秒)(?=｜)/);return interval?interval[1]+'｜'+interval[2]:value;}
+ if(kind==='待核计时')return value.match(/｜(\d{4}-\d\d-\d\d \d\d:\d\d:\d\d)开始/)?.[1]??value;
+ return value;
+}
+function historicalDiff(before={},after={}){
+ const left=Object.create(null),right=Object.create(null);
+ for(const key of new Set([...Object.keys(before),...Object.keys(after)])){
+  const a=before[key],b=after[key],kind=keyParts(key)[0],repeat=repeatKind(key);
+  // Round projections belong to the round plan, not every past day.
+  if(kind==='本轮任务')continue;
+  if(a===undefined&&repeat&&['0','pending'].includes(historicalValue(key,b)))continue;
+  if(b===undefined&&repeat&&['0','pending'].includes(historicalValue(key,a)))continue;
+  if(a!==undefined&&b!==undefined&&historicalValue(key,a)===historicalValue(key,b))continue;
+  if(a!==undefined)left[key]=a;if(b!==undefined)right[key]=b;
+ }
+ return compactDiff(left,right);
+}
+// On upgrade, compare only types with an actual legacy baseline. Seed
+// unknown old records from their present value, rather than call them new.
+function migrationDay(day,next,f,execution,events,selected,cutoff){
+ const oldFact=f.reportFacts?.days?.[day],oldExecution=f.reportFacts?.execution?.[day],oldLedger=f.reportFacts?.ledger;
+ const hasFacts=Array.isArray(oldFact?.columns)&&Array.isArray(oldFact?.habits)&&Array.isArray(oldFact?.goals);
+ const recent=day>=prevDay(selected),priorCopy=f.copyCarry?.day===selected&&f.copyCarry?.selectedDay===selected?f.copyCarry.baseline?.[day]:f.copies?.[day];
+ const pending=f.compactPending?.historyPending?.[day],note=M().read(day);
+ const old=compactDay(day,oldExecution||emptyExecution(),oldLedger?Object.values(oldLedger).filter(e=>ledgerDay(e)===day):[],[],hasFacts?oldFact:{columns:[],habits:[],goals:[]}).rows;
+ const rows=Object.assign(Object.create(null),next.rows),eventMap=new Map(events.map(e=>[e.id,e]));
+ for(const key of new Set([...Object.keys(rows),...Object.keys(old)])){
+  const [kind,id]=keyParts(key),e=eventMap.get(id),known=kind==='完成记录'?false:['计时','待核计时'].includes(kind)?!!oldExecution:kind==='积分'?!!oldLedger:hasFacts;
+  if(known){if(Object.hasOwn(old,key))rows[key]=old[key];else delete rows[key];continue;}
+  // A dated event can be proven new even if it refers to a very old task.
+  if(kind==='完成记录'&&e&&(stamp(e.at)>cutoff||stamp(e.undoneAt)>cutoff)){delete rows[key];continue;}
+  if(recent&&!priorCopy)delete rows[key];
+ }
+ let before=next.note;
+ const oldPrefix=pending?.note&&typeof pending.noteBase==='string'?{rendered:pending.noteBase,text:'',revision:0}:priorCopy;
+ if(oldPrefix&&typeof oldPrefix.rendered==='string'){
+  // Legacy copies may already have advanced today's marker. Without its
+  // original prefix, only recent/actually edited notes can be recovered.
+  if(pending?.note&&stamp(oldPrefix.at)>=dayStart(selected)&&!f.copyCarry?.baseline?.[day]&&typeof pending.noteBase!=='string'){
+   if(recent||stamp(note?.updatedAt)>=cutoff)before=emptyNote();
+  }else before={text:oldPrefix.text||'',rendered:oldPrefix.rendered,revision:oldPrefix.revision||0};
+ }else if(recent||stamp(note?.updatedAt)>=cutoff)before=emptyNote();
+ return {rows,note:before,summary:next.summary};
+}
+function initialPlanBase(plan,day,cutoff){
+ const rows=Object.create(null),gantt=new Map(plan.gantt.map(x=>[x.id,x]));
+ for(const [key,value] of Object.entries(plan.rows)){
+  const [kind,id]=keyParts(key),x=gantt.get(id);
+  // Current/future plans and newly finished items form the initial context.
+  // Do not export years of completed routine tasks or stale inferred dates.
+  if(x&&(kind==='甘特'||kind==='截止')){
+   const at=stamp(x.completedAt);
+   if(x.done&&!(Number.isFinite(at)?at>=cutoff:x.end&&x.end>=prevDay(day)))rows[key]=value;
+   else if(!x.done&&x.inferred&&x.end&&x.end<prevDay(day)&&!x.id.startsWith('project:'))rows[key]=value;
+  }
+ }
+ return rows;
+}
+function planChanges(before,plan,day,full,cutoff){
+ const next=plan.rows,initial=initialPlanBase(plan,day,cutoff);
+ if(full)return compactDiff({},Object.fromEntries(Object.entries(next).filter(([k])=>!Object.hasOwn(initial,k))),true,true);
+ const left={...before};
+ // Finished rounds falling outside the date scope are not deleted tasks.
+ for(const key of Object.keys(left)){
+  const [kind,start]=keyParts(key);
+  if((kind==='轮次'||kind==='轮次任务')&&!Object.hasOwn(next,key)){
+   const header=before[keyOf('轮次',start)],end=header?.match(/^\d{4}-\d\d-\d\d~(\d{4}-\d\d-\d\d)/)?.[1];
+   if(end&&end<day)delete left[key];
+  }
+ }
+ return compactDiff(left,next,false,true);
+}
+function noteDelta(before,after){
+ if(before===after)return '';
+ if(before&&after.startsWith(before))return '随手记新增：\n'+after.slice(before.length);
+ if(!before)return '随手记新增／此前无可比基准：\n'+(after||'（空）');
+ const a=before.split('\n'),b=after.split('\n');let first=0,last=0;
+ while(first<Math.min(a.length,b.length)&&a[first]===b[first])first++;
+ while(last<Math.min(a.length,b.length)-first&&a[a.length-1-last]===b[b.length-1-last])last++;
+ const removed=a.slice(first,a.length-last),added=b.slice(first,b.length-last);
+ return '随手记修订（原第 '+(first+1)+' 行起，替换 '+removed.length+' 行为 '+added.length+' 行）：\n'+(removed.length?'原：\n'+removed.join('\n')+'\n':'')+'新：\n'+(added.join('\n')||'（删除）');
+}
 function compactQuote(day,mode='delta'){
  const f=A.memoFlow.state(),today=M().userDay(),now=Date.now(),at=new Date(now).toISOString(),sendable=day===today;
- const confirmed=sendable?f.compactConfirmed:null;
- if(confirmed&&!compactCheckpoint(confirmed))throw Error('增量发送基准异常，请使用原始全文并保留备份');
- const old=confirmed?.snapshot,full=mode==='compact'||!old||!sendable;
+ const saved=f.compactDaily;
+ if(saved&&(!compactCheckpoint(saved.latest)||!compactCheckpoint(saved.base)||saved.day!==saved.latest.day))throw Error('复制基准异常，请保留备份并使用原始全文');
+ // The latest successful recommended copy from an earlier user day is the
+ // baseline. Same-day copies keep the immutable baseline chosen at first copy.
+ const legacy=[f.compactPending,f.compactConfirmed].filter(p=>compactCheckpoint(p)&&p.day<day).sort((a,b)=>stamp(b.at)-stamp(a.at))[0];
+ const fixed=sendable&&saved?.day===day;
+ const previous=sendable?(fixed?saved.base:saved?.latest?.day<day?saved.latest:legacy):null;
+ const baseline=previous?.snapshot,baseAt=previous?.at||new Date(dayStart(prevDay(day))).toISOString();
+ const cutoff=Math.min(stamp(baseAt),dayStart(day)),migration=!baseline;
  const execution=A.memoSchedule.executionIndex(now,day),d=S().data(),ledger=Object.create(null),events=Object.create(null);
  for(const e of d.ledger||[]){const k=ledgerDay(e);if(M().validDate(k)&&k<=day)(ledger[k]||=[]).push(e);}
  for(const e of d.memoEvents||[]){const k=e.noteDay||e.sourceDay;if(M().validDate(k)&&k<=day)(events[k]||=[]).push(e);}
- const dates=new Set([...days(),...Object.keys(execution),...Object.keys(ledger),...Object.keys(events),...Object.keys(old?.days||{}),...Object.keys(f.reportFacts?.days||{}),...Object.keys(f.copies||{}),...['daily','memoProjects','checkins'].flatMap(k=>(d[k]||[]).flatMap(t=>Object.keys(t.days||{}))),...(d.memoRecurrence?.occurrences||[]).map(o=>o.day),day]);
- const pendingHistory=!old&&sendable?f.compactPending?.historyPending||{}:{},historyPending={},snapshot={days:Object.create(null),plan:compactPlan(day)},snapshots={},lines=[
-  '===== '+day+' · '+(full?'精简全文':'当天全文＋增量更新')+' · 批次 '+at+' =====',
-  '北京时间04:00分日；✓完成 ○待做 ↶撤销；按标识替换更新，移除不等于完成。计时按片段及区间去重。'+(old?'基准：'+confirmed.at+(full?'；当前日与计划为完整状态，历史仅列变化。':'；当前日为完整状态，替换此前该日汇总与笔记；计划和历史仅列变化，未列者沿用此前状态。'):'首次建立当前日基准；旧历史并非已确认发送，仅补带旧复制基准可识别的变化及流程启用后的未复制笔记。')
+ const dates=new Set([...days(),...Object.keys(execution),...Object.keys(ledger),...Object.keys(events),...Object.keys(baseline?.days||{}),...Object.keys(f.reportFacts?.days||{}),...Object.keys(f.copies||{}),...['daily','memoProjects','checkins'].flatMap(k=>(d[k]||[]).flatMap(t=>Object.keys(t.days||{}))),...(d.memoRecurrence?.occurrences||[]).map(o=>o.day),day]);
+ const plan=compactPlan(day),snapshot={days:Object.create(null),plan:plan.rows},baseSnapshot=baseline?clone(baseline):{days:Object.create(null),plan:initialPlanBase(plan,day,cutoff)},snapshots={},lines=[
+  '===== '+day+' · '+(mode==='compact'?'精简全文':'当天全文＋增量更新')+' · '+at+' =====',
+  '北京时间04:00分日；✓完成 ○待做 ↶撤销；当天为完整状态，历史与计划按标识更新；移除不等于完成。'+(migration?'首次建立复制基准，未知旧历史不整日补发。':'跨日基准：'+baseAt+'；同日重复制基准不变。')
  ];
  for(const k of [...dates].filter(x=>M().validDate(x)&&x<=day).sort()){
-  const fact=facts(k),ex=execution[k]||emptyExecution(),next=compactDay(k,ex,ledger[k]||[],events[k]||[],fact);
+  const fact=facts(k),ex=execution[k]||emptyExecution(),next=compactDay(k,ex,ledger[k]||[],events[k]||[],fact),current=k===day;
   snapshot.days[k]=next;
-  const prior=old?.days[k],current=k===day,legacyFact=f.reportFacts?.days?.[k],legacyExecution=f.reportFacts?.execution?.[k],legacyCopy=f.copies?.[k];
-  const initialHistorical=!old&&!current;
-  const legacyLedger=f.reportFacts?.ledger;
-  const oldLedger=legacyLedger?Object.values(legacyLedger).filter(e=>ledgerDay(e)===k):[];
-  const oldFinanceChanged=!!legacyLedger&&stable(oldLedger.map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))))!==stable((ledger[k]||[]).map(ledgerSnapshot).sort((a,b)=>String(a.id||'').localeCompare(String(b.id||''))));
-  const historyChanged=!!legacyFact&&stable(legacyFact)!==stable(fact)||!!legacyExecution&&stable(legacyExecution)!==stable(ex)||oldFinanceChanged;
-  const carryRows=!!pendingHistory[k]?.rows,carryNote=!!pendingHistory[k]?.note;
-  const rows=initialHistorical?(historyChanged||carryRows?compactDiff({},next.rows,true):[]):compactDiff(prior?.rows,next.rows,current||!prior);
-  // The selected user day is always self-contained. Explicitly distinguish
-  // a removed item from a completed one without duplicating unchanged rows.
-  if(current&&prior)for(const key of Object.keys(prior.rows).sort())if(!Object.hasOwn(next.rows,key))rows.push('移除该日记录（可能改期或删除）：'+prior.rows[key]+'〔'+JSON.parse(key).map(idText).join('/')+'〕');
-  const beforeNote=prior?.note?.rendered??(initialHistorical?legacyCopy?.rendered||'':'');
-  const noteChanged=next.note.rendered!==beforeNote;
-  const emitNote=current||carryNote||(noteChanged&&(!initialHistorical||legacyCopy||k>=f.startedDay));
-  if(initialHistorical&&(historyChanged||carryRows||emitNote))historyPending[k]={rows:historyChanged||carryRows,note:emitNote};
-  if(rows.length||emitNote||current||initialHistorical&&(historyChanged||carryRows)){
-   if(initialHistorical&&(historyChanged||carryRows))rows.unshift('历史汇总修订（本日任务／流水／计时状态以此为准）');
+  let prior=baseSnapshot.days[k];
+  if(migration&&!current){prior=sendable?migrationDay(k,next,f,ex,events[k]||[],day,cutoff):next;baseSnapshot.days[k]=prior;}
+  if(migration&&current){prior={rows:next.rows,note:emptyNote(),summary:''};baseSnapshot.days[k]=prior;}
+  const rows=current?compactDiff({},next.rows,true):historicalDiff(prior?.rows,next.rows);
+  // Within a day the full snapshot itself is authoritative; explicit removals
+  // since the preceding copy are helpful but never interpreted as completion.
+  const lastCurrent=fixed?saved.latest.snapshot.days[k]:prior;
+  const knownCurrent={...prior?.rows,...lastCurrent?.rows};
+  if(current)for(const key of Object.keys(knownCurrent).sort())if(!Object.hasOwn(next.rows,key))rows.push('移除该日记录（可能改期或删除）：'+knownCurrent[key]+'〔'+keyParts(key).map(idText).join('/')+'〕');
+  const beforeNote=prior?.note?.rendered||'',note=current?'随手记全文（替换该日）：\n'+(next.note.rendered||'（空）'):noteDelta(beforeNote,next.note.rendered);
+  if(rows.length||note||current){
+   if(!current&&rows.length)rows.unshift('历史记录变化（仅更新下列记录）');
    lines.push('【'+k+'】'+next.summary,...rows);
-   if(emitNote){
-    const append=!current&&!carryNote&&beforeNote&&next.note.rendered.startsWith(beforeNote);
-    lines.push((current?'随手记全文（替换该日）：':append?'随手记新增：':beforeNote?'随手记修订（替换该日）：':'随手记全文：')+'\n'+(append?next.note.rendered.slice(beforeNote.length):next.note.rendered||'（空）'));
-    snapshots[k]=next.note;
-   }
+   if(note){lines.push(note);snapshots[k]=next.note;}
   }
  }
- const plan=compactDiff(old?.plan,snapshot.plan,full,true);
- if(plan.length)lines.push('【轮次／甘特／截止变化】',...plan);
- if(!full&&!plan.length)lines.push('计划无变化。');
- lines.push('以上为所选用户日完整保存状态及计划／历史差异，非完整操作日志；复制不代表已发送或归档。');
- const id=S().uid();
- return {id,day,at,text:lines.join('\n'),snapshots,compactSnapshot:sendable?snapshot:null,historyPending};
+ const changes=planChanges(baseSnapshot.plan,plan,day,mode==='compact'||!sendable,cutoff);
+ if(changes.length)lines.push('【轮次／甘特／截止变化】',...changes);
+ lines.push('复制不代表已发送或归档；未列历史记录沿用原状态。');
+ const id=S().uid(),checkpoint={version:1,id,day,at,snapshot};
+ if(sendable){const oldCurrent=baseSnapshot.days[day];baseSnapshot.days[day]={...snapshot.days[day],rows:{...oldCurrent?.rows,...snapshot.days[day].rows}};}
+ const baseCheckpoint={version:1,id:previous?.id||'baseline:'+day,day:previous?.day||day,at:baseAt,snapshot:baseSnapshot};
+ return {id,day,at,text:lines.join('\n'),snapshots,compactDaily:sendable?{day,base:baseCheckpoint,latest:checkpoint}:null};
 }
 function stageCompact(quote){
- if(quote.compactSnapshot)A.memoFlow.state().compactPending={version:1,id:quote.id,at:quote.at,day:quote.day,snapshot:clone(quote.compactSnapshot),historyPending:clone(quote.historyPending||{})};
+ if(!quote.compactDaily)return;
+ const f=A.memoFlow.state();f.compactDaily=clone(quote.compactDaily);
+ // These are superseded derived copy checkpoints, never original user data.
+ delete f.compactPending;delete f.compactConfirmed;
 }
-function confirmCompactCore(id){
- const f=A.memoFlow.state(),p=f.compactPending;
- if(f.compactConfirmed?.id===id)return;
- if(!compactCheckpoint(p)||p.id!==id||f.lastCopy?.id!==id)throw Error('只能确认最近一次增量／精简复制；请重新复制');
- f.compactConfirmed={version:p.version,id:p.id,at:p.at,day:p.day,snapshot:p.snapshot};delete f.compactPending;
-}
-A.memoReport={report,legacyReport,facts,executionText,attach,mark,compactQuote,stageCompact,confirmCompactCore,compactDiff};})();
+A.memoReport={report,legacyReport,facts,executionText,attach,mark,compactQuote,stageCompact,compactDiff};})();
 
