@@ -74,8 +74,8 @@ function update(session, paused = []) {
  if (control) control.setAttribute('aria-label', (session.status==='waiting'?'开始：':session.status==='running'?'暂停：':'继续：') + title);
  toggle.querySelector('.float-name').textContent = (session.status==='waiting'?'待开始 · ':'') + title;toggle.title=title+' · 打开计时与任务管理';
  const projection = A.memoSchedule.meterTiming(ref, session.status==='waiting'?null:session);
- root.querySelector('.float-current').textContent = (daily ? '今日累计 ' : '累计 ') + clock(projection.totalMs);
- root.querySelector('.float-clock').textContent = '本次 ' + clock(projection.currentMs);
+ root.querySelector('.float-current').textContent = '本次 ' + clock(projection.currentMs);
+ root.querySelector('.float-clock').textContent = (daily ? '今日累计 ' : '累计 ') + clock(projection.totalMs);
  root.querySelector('.float-total').textContent = daily ? '历日累计 ' + clock(totals.allMs) : '今日 ' + clock(totals.todayMs);
  const end = root.querySelector('[data-schedule-command="end"]'); if (end && !end.disabled) end.textContent = '结束计时';
  const expected = Number(task?.memoEstimatedDays?.[daily ? nowDay : ref.day] ?? task?.estimatedMinutes);
@@ -94,7 +94,6 @@ function update(session, paused = []) {
  ['aria-valuemin','aria-valuemax','aria-valuenow'].forEach(name=>track.removeAttribute(name));
  if(bounded){track.setAttribute('aria-valuemin','0');track.setAttribute('aria-valuemax','100');track.setAttribute('aria-valuenow',String(Math.round(fill)));}
  track.style.setProperty('--meter-tick',tick);
- if(folded)root.querySelector('.float-clock').textContent=planned?(over?'已过截止 '+clock(Date.now()-window.end):'截止 '+meterInfo.timeEnd):valid?(over?'超时 '+clock(ms-expected*60000):'剩余 '+clock(expected*60000-ms)):'本次 '+clock(currentMs);
  const description = detail + (planned?'':'；此前 '+clock(projection.previousMs)+' · 本次 '+clock(currentMs));
  track.setAttribute('aria-valuetext', description);
  track.dataset.totalMs = String(ms);track.dataset.previousMs = String(projection.previousMs);track.dataset.currentMs = String(currentMs);

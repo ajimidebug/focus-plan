@@ -17,6 +17,15 @@ const server=http.createServer((req,res)=>{
   await page.waitForFunction(()=>window.App?.app?.ready&&window.App?.memoGantt?.nodes&&window.App?.memoOrganize?.openGroups);
 
   const day='2026-11-13';
+  const assertFloatTimes=async()=>{
+    const times=await page.evaluate(()=>{
+      const root=document.querySelector('#mw-live'),track=root.querySelector('.float-meter-track');
+      return {current:root.querySelector('.float-current').textContent,total:root.querySelector('.float-clock').textContent,currentMs:Number(track.dataset.currentMs),totalMs:Number(track.dataset.totalMs)};
+    });
+    const clock=ms=>{const sec=Math.floor(ms/1000);return Math.floor(sec/3600)+':'+String(Math.floor(sec/60)%60).padStart(2,'0')+':'+String(sec%60).padStart(2,'0');};
+    assert.equal(times.current,'本次 '+clock(times.currentMs));
+    assert.equal(times.total,'累计 '+clock(times.totalMs));
+  };
   await page.evaluate(async()=>{
     const A=App,d=A.store.data(),day='2026-11-13';
     A.store.getDay(day).tasks.ideal=[{id:'nav-a',text:'第一项',points:1},{id:'nav-b',text:'下一项等待开始',points:1},{id:'nav-c',text:'第三项',points:1}];
@@ -28,6 +37,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.modal').waitFor({state:'detached'});
   assert.equal(await page.locator('#mw-live [data-float-open]').count(),0,'no external completion shortcut');
   await page.locator('#mw-live-controls [data-schedule-command=pause]').waitFor({state:'visible'});
+  await assertFloatTimes();
   const floatBefore=await page.locator('#mw-live').boundingBox();assert(floatBefore.x<=13,'timer stays left');
   await page.evaluate(()=>window.scrollTo({top:200,behavior:'instant'}));await page.clock.runFor(1100);
   const floatAfter=await page.locator('#mw-live').boundingBox();assert(Math.abs(floatBefore.y-floatAfter.y)<2,'scroll does not move floating timer');
@@ -69,6 +79,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('#mw-live [data-float-mode=full]').click();
   assert.equal(await page.locator('#mw-live.float-fullscreen').count(),1);
   assert(await page.locator('#mw-live .float-meter-track').isVisible());
+  await assertFloatTimes();
   const full=await page.locator('#mw-live').boundingBox();assert(full.y>=0&&full.height<=844);
   await page.locator('#mw-live [data-float-mode=edge]').click();
   assert(await page.locator('.float-edge-toggle').isVisible());assert(await page.locator('#mw-live .float-summary').isHidden());
@@ -79,6 +90,7 @@ const server=http.createServer((req,res)=>{
   await page.locator('.task-action-modal [data-act=commit]').click();
   await page.waitForFunction(()=>!document.querySelector('.modal')&&document.querySelector('#mw-live')?.dataset.status==='waiting');
   const waiting=await page.locator('#mw-live .float-current').innerText();
+  await assertFloatTimes();
   await page.clock.runFor(20000);assert.equal(await page.locator('#mw-live .float-current').innerText(),waiting);
   assert.equal(await page.evaluate(()=>App.memoSchedule.state().sessions.filter(s=>s.ref.id==='nav-c').length),0);
   await page.reload();await page.waitForFunction(()=>App?.app?.ready&&document.querySelector('#mw-live')?.dataset.status==='waiting');
