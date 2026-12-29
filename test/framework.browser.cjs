@@ -92,6 +92,37 @@ for(const width of [320,390,1280]){
    if(view==='calendar')assert.equal(await page.locator('.fc-daygrid').count(),1,'FullCalendar mounted');
    if(view==='stats')assert((await page.locator('canvas').count())>0,'Chart.js mounted');
  }
+ // Settings navigation retains original controls and does not touch the ledger.
+ const beforeSettings=await page.evaluate(()=>JSON.stringify({ledger:App.store.data().ledger,events:App.store.data().memoEvents,days:App.store.data().days}));
+ await page.getByRole('button',{name:'更多',exact:true}).click();
+ assert.equal(await page.locator('#more-pages .more-group').count(),4);
+ assert.equal(await page.locator('#more-pages .more-grid button').count(),18);
+ await page.locator('#more-pages').getByRole('button',{name:'数据与同步',exact:true}).click();
+ await page.waitForFunction(()=>document.body.dataset.view==='settings');
+ assert(await page.getByText('仅本机保存',{exact:true}).isVisible());
+ for(const id of ['btn-export-json','btn-import-json','btn-export-csv','bk-box','settings-module-transfer']){
+   assert(await page.locator('#'+id).isVisible(),id+' visible in data center');
+ }
+ assert(!await page.locator('#btn-reset').isVisible());
+ assert(!await page.locator('#check-update').isVisible());
+ await page.locator('#settings-module-transfer').click();assert(await page.locator('#mx-modules').isVisible());
+ await page.getByRole('button',{name:'取消',exact:true}).click();
+ for(const [section,visible] of [['tasks','#flow-settings'],['points','#memo-currency-panel'],['appearance','#settings-float-modes'],['version','#check-update'],['advanced','#btn-reset']]){
+   await page.locator('[data-settings-select="'+section+'"]').click();
+   assert(await page.locator(visible).isVisible(),section+' controls visible');
+   assert(await page.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1),'no settings horizontal overflow '+width+' '+section);
+   assert.equal(await page.locator('.settings-sections [aria-pressed="true"]').count(),1);
+ }
+ await page.locator('[data-settings-select="appearance"]').click();
+ const previousFloat=await page.evaluate(()=>App.memoFloat.getMode());
+ await page.locator('[data-settings-float="edge"]').click();
+ assert.equal(await page.evaluate(()=>App.memoFloat.getMode()),'edge');
+ assert.equal(await page.locator('[data-settings-float="edge"]').getAttribute('aria-pressed'),'true');
+ await page.locator('[data-settings-float="'+previousFloat+'"]').click();
+ await page.locator('.shell-status-link').first().click();
+ assert(await page.locator('#btn-export-json').isVisible());
+ assert.equal(await page.evaluate(()=>JSON.stringify({ledger:App.store.data().ledger,events:App.store.data().memoEvents,days:App.store.data().days})),beforeSettings);
+ await page.evaluate(()=>App.app.switchView('tasks'));
  const csv=await page.evaluate(()=>App.framework.csv([['文本','值'],['逗号,引号"换行\n','中文']]));assert(csv.includes('"逗号,引号""换行\n"'));assert(csv.includes('\r\n'));
  await page.reload();await page.waitForFunction(()=>window.App?.app?.ready);assert.equal(await page.evaluate(()=>App.store.getDay('2026-11-04').tasks.ideal[0].text),'成熟框架验收');assert.equal(await page.evaluate(()=>App.store.pointsTotal()),0);
  // Old UI reads exactly the same store; no migration or second worker is needed.

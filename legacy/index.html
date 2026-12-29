@@ -289,17 +289,80 @@
 
     <!-- 设置视图 -->
     <section id="view-settings" class="view">
-      <div class="card">
-        <h2>⚙️ 规则设置（全部由你自己定）</h2>
+      <div class="card settings-center-nav">
+        <h2>设置</h2>
+        <nav class="settings-sections" aria-label="设置分类">
+          <button type="button" class="btn" data-settings-select="data">数据与同步</button>
+          <button type="button" class="btn" data-settings-select="tasks">任务与计划</button>
+          <button type="button" class="btn" data-settings-select="points">积分与习惯</button>
+          <button type="button" class="btn" data-settings-select="appearance">外观与计时</button>
+          <button type="button" class="btn" data-settings-select="version">版本与更新</button>
+          <button type="button" class="btn" data-settings-select="advanced">高级</button>
+        </nav>
+      </div>
+      <section class="card settings-sync-card" data-settings-card="data">
+        <h3>跨设备同步</h3>
+        <div class="settings-local-state"><span class="settings-state-dot" aria-hidden="true"></span><strong>仅本机保存</strong></div>
+        <p class="hint">目前尚未接入远程同步。手机、平板和电脑各自保留记录，可通过完整备份迁移数据。</p>
+        <dl class="settings-sync-summary">
+          <div><dt>同步服务</dt><dd>未配置</dd></div>
+          <div><dt>最近远程同步</dt><dd>尚未同步</dd></div>
+        </dl>
+      </section>
+      <div class="card" data-settings-card="data">
+        <h3>完整备份与恢复</h3>
+        <p class="hint">完整备份包含卡片图片，恢复会改变当前记录。恢复前先下载双方的备份。</p>
+        <div class="settings-actions">
+          <button id="btn-export-json" class="btn btn-primary">下载完整备份（含图片）</button>
+          <button id="btn-import-json" class="btn">从完整备份恢复</button>
+        </div>
+      </div>
+      <div class="card" data-settings-card="data">
+        <h3>本地自动备份</h3>
+        <div id="bk-box"><p class="hint">正在读取备份…</p></div>
+      </div>
+      <div class="card" data-settings-card="data">
+        <h3>模块导入导出</h3>
+        <p class="hint">模块导入用于新建任务或计划，CSV 用于阅读与分析，均不替代完整备份。</p>
+        <div class="settings-actions">
+          <button id="settings-module-transfer" type="button" class="btn">批量导入导出</button>
+          <button id="btn-export-csv" class="btn">导出记录 (.csv)</button>
+        </div>
+      </div>
+      <div class="card" data-settings-card="tasks">
+        <h3>计划管理</h3>
+        <div class="settings-actions">
+          <button type="button" class="btn" data-settings-pane="reviews">复习与周期管理</button>
+          <button type="button" class="btn" data-settings-pane="queue">待安排任务</button>
+          <button type="button" class="btn" data-settings-pane="ddl">截止日期</button>
+        </div>
+      </div>
+      <div class="card settings-rule-card">
+        <h3 id="settings-rule-heading">规则设置</h3>
         <div id="settings-form"></div>
       </div>
-      <div class="card">
-        <h3>🎁 积分兑换表</h3>
+      <div class="card" data-settings-card="points">
+        <h3>积分兑换表</h3>
         <p class="hint">积分为消费型资产：完成理想/拓展任务赚积分，按你的兑换表花掉。</p>
         <div id="redeem-table"></div>
         <button id="btn-add-redeem" class="btn btn-small">＋ 添加兑换项</button>
       </div>
-      <div class="card">
+      <div class="card" data-settings-card="appearance">
+        <h3>计时悬浮窗</h3>
+        <p class="hint">选择此设备的显示模式。计时会话和历史记录不会改变。</p>
+        <div class="settings-actions" id="settings-float-modes" role="group" aria-label="计时悬浮窗模式">
+          <button type="button" class="btn" data-settings-float="mini">迷你</button>
+          <button type="button" class="btn" data-settings-float="full">全屏</button>
+          <button type="button" class="btn" data-settings-float="edge">侧边</button>
+        </div>
+      </div>
+      <div class="card" data-settings-card="version">
+        <h3>程序更新</h3>
+        <div id="settings-update-slot"></div>
+        <p class="hint">更新前会保存记录与快照。若新版无法完整下载，可以继续使用当前版本。</p>
+        <a class="settings-version-link" href="version.html" target="_blank" rel="noopener">历史更新说明</a>
+      </div>
+      <div class="card" data-settings-card="version">
         <h3>🎖 致谢 · 名人堂</h3>
         <p class="hint">感谢在开发中帮忙、帮我省下平台费用的朋友们（头像圆形自适应）。</p>
         <div class="honor-wall">
@@ -309,19 +372,13 @@
           <div class="honor-item"><img class="honor-avatar" src="assets/honor/zhi.png" alt="枳" /><span class="honor-name">枳</span></div>
         </div>
       </div>
-      <div class="card">
-        <h3>💾 数据</h3>
-        <div class="btn-row">
-          <button id="btn-export-json" class="btn btn-small">下载完整备份（含图片）</button>
-          <button id="btn-export-csv" class="btn btn-small">导出记录 (.csv)</button>
-          <button id="btn-import-json" class="btn btn-small">导入数据</button>
-          <button id="btn-reset" class="btn btn-small btn-danger">清空全部数据</button>
+      <div class="card settings-danger-zone" data-settings-card="advanced">
+        <h3>数据清理</h3>
+        <p class="hint">删除记录可以查看回收站。清空全部数据前请先下载完整备份。</p>
+        <div class="settings-actions">
+          <button type="button" class="btn" id="settings-trash">查看删除记录</button>
+          <button id="btn-reset" class="btn btn-danger">清空全部数据</button>
         </div>
-        <p class="hint">记录保存在当前浏览器。更新程序会保留记录；完整备份包含卡片图片，请在手机“下载”中确认文件。</p>
-      </div>
-      <div class="card">
-        <h3>💾 自动备份</h3>
-        <div id="bk-box"><p class="hint">正在读取备份…</p></div>
       </div>
     </section>
   </main>

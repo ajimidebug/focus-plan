@@ -66,23 +66,23 @@
     }
 
     box.innerHTML =
-      '<div class="set-group"><h4>📦 当前版本</h4>' +
+      '<div class="set-group" data-settings-group="version"><h4>📦 当前版本</h4>' +
       '<p class="hint">页面版本 <b>v' + (window.__RELEASE || window.__BUILD || '?') + '</b>。' +
       '更新完成后请核对这里的版本；' +
       '<b>如果还是老数字</b>，说明浏览器还在用缓存的旧页面 —— ' +
       '按一次 <b>Ctrl + F5</b> 强刷即可。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🎉 保底奖励（必须任务全部完成时）</h4>' +
+      '<div class="set-group" data-settings-group="points"><h4>🎉 保底奖励（必须任务全部完成时）</h4>' +
       numRow('set-base-points', '累积积分', s.baseRewardPoints, '分') +
       '</div>' +
-      '<div class="set-group"><h4>⭐ 积分规则（每条任务可单独定价）</h4>' +
+      '<div class="set-group" data-settings-group="points"><h4>⭐ 积分规则（每条任务可单独定价）</h4>' +
       numRow('set-ideal-points', '新理想任务默认积分', s.idealPoints, '分/条') +
       numRow('set-ext-points', '新拓展任务默认积分', s.extPoints, '分/条') +
       numRow('set-memo-review-points', '新复习系列默认每轮积分', s.reviewDefaultPoints == null ? 1 : s.reviewDefaultPoints, '分/轮') +
       numRow('set-sub-points', '新小题默认积分', s.subDefaultPoints, '分/题') +
       '<p class="hint">每条任务可在“编辑”中单独调整积分；这里设置新任务的默认值。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🌱 长期拓展任务：没做完怎么算</h4>' +
+      '<div class="set-group" data-settings-group="tasks"><h4>🌱 长期拓展任务：没做完怎么算</h4>' +
       (s.extStrict
         ? '<p class="hint" style="margin-bottom:6px">现在是<b>严格模式</b>，就这样走：</p>' +
           '<p class="hint" style="margin-bottom:6px">' +
@@ -95,7 +95,7 @@
       '<p class="hint">1 倍 = 一条 5 分的拓展拖了两天还没做就扣 5 分；填 <b>0</b> = 只记账不扣分；填 2 = 双倍扣。' +
       '想彻底关掉这套，就把下面「行为开关」里的「🌱 长期拓展严格模式」关掉。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🌱 主动回忆 + 间隔重复</h4>' +
+      '<div class="set-group" data-settings-group="tasks"><h4>🌱 主动回忆 + 间隔重复</h4>' +
       switchRow('set-sr-on', '开启（任务可标「📘 新知识」，完成后按遗忘曲线排当天复习）', s.srEnabled !== false) +
       '<div class="set-row"><label>三轮复习的间隔（<b>你自己写</b>：1天 / 3小时 / 1周，逗号隔开）</label>' +
       '<input type="text" id="set-sr-gaps" class="set-input" style="width:220px" value="' +
@@ -115,7 +115,7 @@
       '默认 <b>1天 / 3天 / 7天</b>；「每天几遍」= 同一个知识点一天里要过几遍才算这一轮完成（想一天过 2 遍就填 2）。<br>' +
       '到点了首页和队列页顶上都会提醒；没做完的轮次<b>不扣分</b>，排在后面的轮次结算时也不会被吞掉。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>⏰ 学习时段（新知识时间 / 复习时间）</h4>' +
+      '<div class="set-group" data-settings-group="tasks"><h4>⏰ 学习时段（新知识时间 / 复习时间）</h4>' +
       switchRow('set-slot-on', '开启（首页顶部会显示「现在是新知识时间还是复习时间」）', s.slotOn !== false) +
       '<div class="set-row"><span class="set-label">新知识时间</span>' +
       '<input type="time" id="set-slot-start" class="set-input" value="' + slA + '" />' +
@@ -132,28 +132,28 @@
       '想继续学新课照样能打勾、能计时。把最上面那个开关关掉，这些提示就全没了。' +
       slTie + slRest + '</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🎯 任务组：整组做完的整体奖励</h4>' +
+      '<div class="set-group" data-settings-group="points"><h4>🎯 任务组：整组做完的整体奖励</h4>' +
       numRow('set-group-reward', '整组题目全做完，额外奖励', s.groupRewardPoints, '分') +
       '<p class="hint">任务组（用「🎯 建一个任务组」打包起来的那一摞小题）里的题<b>全部做完</b>时，' +
       '除了每道题自己的积分，再额外发这一笔<b>整体奖励</b>。新建/编辑任务组时还能给每组单独定分（填 0 = 这组不要）。' +
       '奖励只在第一次全做完时发一次，不会重复发。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🧹 数据体检</h4>' +
+      '<div class="set-group" data-settings-group="advanced"><h4>🧹 数据体检</h4>' +
       '<div class="set-row"><span class="set-label">未来日期的空记录</span>' +
       '<button class="btn btn-small" id="btn-future-clean">🔍 查看 / 清理</button></div>' +
       '<p class="hint">有些"还没到"的日期会不小心在数据里留下记录（点开过日历就会）。这里能一次看清楚：' +
       '<b>空白的</b>一键删掉；你<b>提前安排</b>了任务的未来日期会单独标出来，默认不动它。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🏆 必做与理想全部完成奖励</h4>' +
+      '<div class="set-group" data-settings-group="points"><h4>🏆 必做与理想全部完成奖励</h4>' +
       numRow('set-perfect-points', '全部任务完成奖励积分（可自定义）', s.perfectRewardPoints, '分') +
       '<p class="hint">仅需必做与理想两栏全部达标；长期拓展不计入。已安排的普通习惯按当日目标次数判断，监督类习惯不影响达标。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>⏱ 小时计划</h4>' +
+      '<div class="set-group" data-settings-group="appearance"><h4>⏱ 小时计划</h4>' +
       numRow('set-hour-min', '每个小时计划的默认时长', s.hourPlanDefaultMin, '分钟') +
       numRow('set-hour-cut', '中途消耗自查扣积分（出现一次扣这段的%）', s.hourDistractCut, '%') +
       '<p class="hint">开始一小时计划时可改。这一段的时长内，你分配 必须/理想/拓展 各学多久；达标后自查中途有没有干消耗性的事（看手机/刷屏等），有就按上面这个百分比扣掉这段奖励积分（默认100%＝出现过就扣光）。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🎨 主题外观</h4><div class="theme-row">' +
+      '<div class="set-group" data-settings-group="appearance"><h4>🎨 主题外观</h4><div class="theme-row">' +
       [
         ['', '☀️ 默认浅色', '#f4f6f8'],
         ['ocean', '🌊 海洋', '#0284c7'],
@@ -166,18 +166,18 @@
           '<span class="theme-dot" style="background:' + t[2] + '"></span>' + t[1] + '</button>';
       }).join('') +
       '</div><p class="hint">换主题即时生效，选择会记住。深色主题下所有页面自动适配。</p></div>' +
-      '<div class="set-group"><h4>🔘 行为开关</h4>' +
+      '<div class="set-group" data-settings-group="tasks"><h4>🔘 行为开关</h4>' +
       switchRow('set-ext-append', '拓展任务完成后可继续追加', s.extAppendable) +
       switchRow('set-rollover', '每日未完成任务自动顺延到明天', s.rollover) +
       switchRow('set-ext-strict', '🌱 长期拓展：没做完自动搬到第二天的拓展栏（明天还能打勾/计时），第二天还没做完才扣分', s.extStrict) +
       '</div>' +
-      '<div class="set-group"><h4>📋 队列 + 📌 每日必做</h4>' +
+      '<div class="set-group" data-settings-group="points"><h4>📋 队列 + 📌 每日必做</h4>' +
       numRow('set-queue-points', '完成一条队列任务的积分', (s.queuePoints == null ? 5 : s.queuePoints), '分/条') +
       switchRow('set-queue-bar', '任务页顶部显示「📋 现在做这条」', s.queueBarOn !== false) +
       switchRow('set-qfirst', '🧲 队列优先模式：打开 app 直接进队列页；任务页空着的栏目自动收起（适合「不定任务、按顺序做、到点收工」的用法）', s.queueFirst === true) +
       '<p class="hint">队列是一串<b>按顺序做</b>的任务：页面上只显示「现在做这条」，做完下一条自动顶上，<b>刻意不显示完成率</b>。复习、听力、单词这类每天都要碰的放进「📌 每日必做」，打勾即可、也不算完成率。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>⏰ 到点自动结算</h4>' +
+      '<div class="set-group" data-settings-group="tasks"><h4>⏰ 到点自动结算</h4>' +
       switchRow('set-auto-end', '每天到点自动结算今天（不用自己点「🏁 结束今天」）', s.autoEndDay) +
       '<div class="set-row"><span class="set-label">每天几点结算</span>' +
       '<input type="time" id="set-auto-end-at" class="set-input" value="' + (s.autoEndDayAt || '23:59') + '" /></div>' +
@@ -185,7 +185,7 @@
       '<b>结算点设在凌晨（如 01:30）也行</b> —— 它算作「前一天的收工点」，适合熬夜到半夜。' +
       '还有任务在计时时不会结算（不打断你），停下来了才结。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🎛 记录模式（时段衔接的监管强度）</h4>' +
+      '<div class="set-group" data-settings-group="appearance"><h4>🎛 记录模式（时段衔接的监管强度）</h4>' +
       '<div class="set-row"><span class="set-label">模式</span>' +
       '<select id="set-mode" class="select-small">' +
       '<option value="strict"' + (s.recordMode === 'strict' ? ' selected' : '') + '>严格监管（休息要填状态、好好休息得积分）</option>' +
@@ -199,12 +199,12 @@
       '<span class="unit">分钟（你主动小休一次休多久）</span></div>' +
       '<p class="hint">原理见「📖 指南」里的《强化休息系统》：完成任务不安排休息、休息放在任务内；最有效的是提前、高频、短时、放空的休息。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🪟 计时悬浮窗（能不能拖出浏览器）</h4>' +
+      '<div class="set-group" data-settings-group="appearance"><h4>🪟 计时悬浮窗（能不能拖出浏览器）</h4>' +
       switchRow('set-float-pip', '把计时悬浮窗拖出浏览器：独立小窗、可拖到屏幕任何位置、永远置顶', s.floatPiP) +
       switchRow('set-notify', '⏰ 到点发系统通知（小时代结束 / 休息结束时，网页挂后台也能提醒）', s.notifyOnEnd) +
       '<p class="hint">拖出浏览器后，小窗里也是同一份数据：切到别的软件、甚至最小化浏览器，计时照常在走。<b>电脑版 Chrome / Edge 支持，手机上浏览器不允许，会自动退回页内悬浮窗</b>（手机上我做了防息屏）。刷新页面后小窗会收回页内，再点一次悬浮窗上的「⇱ 拖出」或任务行的「▶ 开始计时」就好——浏览器不允许网页自己偷偷开窗。</p>' +
       '</div>' +
-      '<div class="set-group"><h4>🧭 逐题拆解（可扩展小工具 · 独立开关）</h4>' +
+      '<div class="set-group" data-settings-group="appearance"><h4>🧭 逐题拆解（可扩展小工具 · 独立开关）</h4>' +
       switchRow('set-split', '开启「🧭 逐题拆解」语音引导工具', s.splitEnabled) +
       '<p class="hint">这是为我自己效率做的可扩展小功能，跟上面三个模式互不干扰。订正一道题时：先出声思考这道题的思路（可语音转文字）→ 判断思路「明确/不明确」→ 明确了就自己写步骤、对答案；不明确就先看答案、复述、回忆串通。它<b>复用每个小题自己的倒计时和三档积分</b>（提前×2 / 按时×1.5 / 超时×1），不另搞一套积分。</p>' +
       '<p class="hint">语音转文字是浏览器原生功能，Chrome / Edge 最好用；其它浏览器（Firefox / Safari）会<b>自动降级成手动输入文字</b>，照常能用。</p>' +

@@ -7,6 +7,7 @@ try{const saved=localStorage.getItem('focusPlanFloatMode');if(['mini','full','ed
 function setMode(mode){
  viewMode=mode;try{localStorage.setItem('focusPlanFloatMode',mode);}catch{}
  update(selected);place();
+ window.dispatchEvent(new Event('focus-float-mode'));
 }
 function manage(){
  if(!selected||A.memoActions.busy())return;
@@ -119,6 +120,6 @@ document.addEventListener('click', e => {
  if(viewMode==='edge')setMode('mini');else manage();
 },true);
 document.addEventListener('keydown',e=>{if(e.target.matches?.('#mw-live .float-summary')&&['Enter',' '].includes(e.key)){e.preventDefault();manage();return;}if(e.key==='Escape'&&viewMode==='full'&&!document.querySelector('.modal'))setMode('mini');});
-A.memoFloat={update,place,setMode,manage};
+A.memoFloat={update,place,setMode,manage,getMode:()=>viewMode};
 })();
 

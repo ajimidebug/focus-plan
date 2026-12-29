@@ -460,7 +460,7 @@
         if (stamp(latest) !== localStamp) return stop('保存期间其他页面改变了记录，请先导出本页及原始记录后排查。');
         localStorage.setItem(KEY, JSON.stringify(snapshot)); localStamp = stamp(snapshot); localOK = true;
       } catch (error) { /* IndexedDB commit has succeeded; local mirror may be full. */ }
-      if (epoch === saveEpoch && !blocked) report(localOK ? 'saved' : 'warning', localOK ? '已保存到手机' : mirrorWarning);
+      if (epoch === saveEpoch && !blocked) report(localOK ? 'saved' : 'warning', localOK ? '已保存到本机' : mirrorWarning);
       return !blocked;
     }).catch(function () { report('error', '保存失败，请下载本页完整备份，暂勿刷新'); return false; });
     return pending;

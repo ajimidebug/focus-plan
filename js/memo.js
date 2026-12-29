@@ -82,7 +82,7 @@
     if (st.readOnly) return state('记录保护中，请复制全文', true);
     if (saving) return state('正在保存…');
     if (st.phase === 'saving') return state('正在保存…');
-    state(st.phase === 'saved' || st.mirrorUnavailable ? '已保存到手机' : st.message, st.phase === 'error');
+    state(st.phase === 'saved' || st.mirrorUnavailable ? '已保存到本机' : st.message, st.phase === 'error');
   }
   // 每次输入立即交给主存储同步落本地、异步镜像；同一笔数据进入原有完整备份。
   let pendingLegacyBlocks = null;

@@ -1,16 +1,40 @@
 <script setup lang="ts">
-import { onMounted, ref, watch } from 'vue'
+import { onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useScreen } from './stores/screen'
 import { installFramework, startLegacy } from './services/framework'
 import legacyHTML from './legacy-template.html?raw'
 import { views } from './router'
+import { installSettingsCenter, selectSettingsSection, type SettingsSection } from './services/settings-center'
 
 const screen=useScreen(), route=useRoute(), router=useRouter()
 const host=ref<HTMLElement>(), stats=ref<HTMLElement>()
 const primary=[{view:'memo',name:'笔记',symbol:'✎'},{view:'tasks',name:'任务',symbol:'☷'},{view:'timeline',name:'时间轴',symbol:'◷'},{view:'checkin',name:'积分',symbol:'✓'}]
-const more=[{view:'memo-history',name:'笔记历史'},{view:'calendar',name:'日历'},{view:'stats',name:'历史统计'},{view:'cards',name:'闪卡'},{view:'mistakes',name:'错题'},{view:'sport',name:'运动'},{view:'memo-review',name:'今日复盘'},{view:'settings',name:'设置与备份'}]
-const names=Object.fromEntries([...primary,...more].map(x=>[x.view,x.name]))
+type MenuItem={name:string,view?:string,action?:string,section?:SettingsSection}
+const groups: {name:string,items:MenuItem[]}[] = [
+  {name:'任务与计划',items:[
+    {name:'长期拓展',action:'extra'},{name:'待安排任务',action:'queue'},{name:'复习与周期管理',action:'reviews'},
+    {name:'截止日期',action:'ddl'},{name:'详细任务管理',action:'details'},{name:'基础任务与归档',action:'legacy'}]},
+  {name:'历史与统计',items:[
+    {name:'任务历史',action:'history'},{name:'笔记历史',view:'memo-history'},{name:'日历',view:'calendar'},
+    {name:'历史统计',view:'stats'},{name:'今日复盘',view:'memo-review'}]},
+  {name:'学习与生活',items:[{name:'闪卡',view:'cards'},{name:'错题',view:'mistakes'},{name:'运动',view:'sport'}]},
+  {name:'数据与系统',items:[
+    {name:'数据与同步',section:'data'},{name:'批量导入导出',action:'transfer'},{name:'删除记录',action:'trash'},{name:'设置与备份',view:'settings'}]},
+]
+const names=Object.fromEntries([...primary,...groups.flatMap(g=>g.items)].filter((i:MenuItem)=>i.view).map((x:MenuItem)=>[x.view!,x.name]))
+const updateReady=ref(false)
+let disposeSettings: (()=>void)|undefined
+function openSettings(section?:SettingsSection) {
+  if(!screen.ready)return
+  if(section)selectSettingsSection(section)
+  navigate('settings')
+}
+function openMenu(item:MenuItem) {
+  if(item.section)openSettings(item.section)
+  else if(item.view)navigate(item.view)
+  else if(item.action)extra(item.action)
+}
 function navigate(view:string) {
   if(!screen.ready)return
   screen.more=false
@@ -38,11 +62,13 @@ onMounted(async()=>{
     await startLegacy(screen)
     const stat=document.querySelector('#stat-bar')
     if(stat&&stats.value)stats.value.append(stat)
+    disposeSettings=installSettingsCenter({onUpdateReady:value=>{updateReady.value=value},onTransfer:()=>extra('transfer'),onTrash:()=>extra('trash'),onOpenPane:kind=>extra(kind)})
     screen.ready=true
     const v=requestedPage
     window.App.app.switchView(views.has(v)?v:'memo')
   } catch(error:any) { screen.failed=error?.message||'启动未完成';screen.phase='error' }
 })
+onBeforeUnmount(()=>disposeSettings?.())
 </script>
 <template>
   <q-layout view="hHh lpR fFf" class="framework-shell">
@@ -50,10 +76,14 @@ onMounted(async()=>{
       <q-toolbar class="shell-toolbar">
         <q-toolbar-title><span class="shell-brand">随手记</span><span class="shell-location">{{names[screen.view]||'时间轴'}}</span></q-toolbar-title>
         <q-btn v-if="screen.ready && screen.view==='timeline'" id="timeline-return-now" flat dense no-caps label="回到现在" @click="returnNow" />
-        <q-btn flat dense no-caps label="设置" aria-label="设置与完整备份" @click="navigate('settings')" />
+        <q-btn flat dense no-caps label="设置" aria-label="设置与完整备份" :disable="!screen.ready" @click="openSettings()" />
       </q-toolbar>
       <div ref="stats" class="shell-stats legacy-host" />
-      <div class="shell-save-status" :data-state="screen.phase" role="status">{{screen.storage}}</div>
+      <div class="shell-save-status" :data-state="screen.phase">
+        <span class="shell-save-message" role="status">{{screen.storage}}</span>
+        <q-btn v-if="screen.ready" flat dense no-caps class="shell-status-link" label="仅本机" aria-label="跨设备同步与备份（目前仅本机保存）" @click="openSettings('data')" />
+        <q-btn v-if="screen.ready && updateReady" flat dense no-caps class="shell-status-link shell-update-link" label="新版可用" @click="openSettings('version')" />
+      </div>
     </q-header>
     <q-page-container>
       <div v-if="!screen.ready&&!screen.failed" class="app-loading" role="status"><q-spinner color="primary" size="32px" /><p>正在读取本机记录…</p></div>
@@ -68,7 +98,12 @@ onMounted(async()=>{
     </q-footer>
     <q-dialog v-model="screen.more" position="bottom" aria-label="更多页面">
       <q-card id="more-pages" class="more-sheet"><q-card-section class="more-title"><h2>更多</h2><q-btn flat dense label="收起" v-close-popup /></q-card-section><q-separator />
-        <q-card-section class="more-grid"><q-btn v-for="item in more" :key="item.view" outline no-caps :label="item.name" @click="navigate(item.view)" /><q-btn outline no-caps label="长期拓展" @click="extra('extra')" /><q-btn outline no-caps label="待安排任务" @click="extra('queue')" /><q-btn outline no-caps label="复习与周期管理" @click="extra('reviews')" /><q-btn outline no-caps label="基础任务与归档" @click="extra('legacy')" /><q-btn outline no-caps label="详细任务管理" @click="extra('details')" /><q-btn outline no-caps label="批量导入导出" @click="extra('transfer')" /><q-btn outline no-caps label="任务历史" @click="extra('history')" /><q-btn outline no-caps label="删除记录" @click="extra('trash')" /><q-btn outline no-caps label="截止日期" @click="extra('ddl')" /></q-card-section>
+        <q-card-section class="more-groups">
+          <section v-for="group in groups" :key="group.name" class="more-group" :aria-label="group.name">
+            <h3>{{group.name}}</h3>
+            <div class="more-grid"><q-btn v-for="item in group.items" :key="item.name" flat no-caps :label="item.name" @click="openMenu(item)" /></div>
+          </section>
+        </q-card-section>
         <q-card-section class="more-foot">版本 {{windowRelease}} · 数据保存在当前浏览器</q-card-section>
       </q-card>
     </q-dialog>

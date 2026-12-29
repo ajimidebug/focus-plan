@@ -503,7 +503,7 @@
     try {
       if (!localStorage.getItem('focusPlan.aboutSeen')) {
         localStorage.setItem('focusPlan.aboutSeen', '1');
-        App.ui.toast('👋 第一次用？点右上「📖 指南」有三分钟上手教程', 5000);
+        App.ui.toast('首次使用？可在设置中的「数据与同步」下载完整备份。', 5000);
       }
     } catch (e) { /* 存储不可用时静默 */ }
 
