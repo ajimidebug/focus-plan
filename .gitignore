@@ -22,3 +22,6 @@ browser-results/
 sync-server/.env
 sync-server/__pycache__/
 sync-server/*.sqlite3*
+
+# Generated HTTPS configuration and deployment lock
+sync-server/proxy-runtime/

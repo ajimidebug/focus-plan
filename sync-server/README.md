@@ -9,7 +9,36 @@
 - 配置仅 HTTPS 入口的反向代理到 `http://127.0.0.1:8787`。请求体上限 32 MiB，合理超时（例如 180 秒）与请求速率限制。保留 Authorization、Origin、If-Match、If-None-Match、ETag；不要额外设置宽泛 CORS，不缓存同步接口，不记录请求正文或访问令牌。所有外部访问均经认证（healthz 无敏感信息）。
 - 不在云助手对话或聊天中回显令牌；令牌由服务器生成、保存在权限 600 的 .env，用户应通过受控方式在设备输入。
 
-## 在获准部署后，在本目录执行
+## 推荐：独立 Docker HTTPS 入口（无自有域名、公网 IPv4）
+
+在确认 IP 确为固定公网 IPv4、80/443 空闲、云安全组获准开放 80/443、ACME 公网可达后，使用 `compose.https.yaml` 和配套脚本。无需升级宿主机 Python（生成令牌只用 Python 3.6+ 标准库），不部署宿主机 nginx，不改变现有 9000/8888 等服务。此清单针对新部署；如已有同步数据卷，先核对项目名和备份，不直接切换部署方式。
+
+将经批准的候选分支放在 `/opt/time-accounting-sync`（后续 systemd 单元采用这个路径），从 `sync-server` 目录执行：
+
+```sh
+# 用实际公网 IPv4 替换 PUBLIC_IPV4；如有 ACME 联系邮箱，可作为第三个参数。
+./deploy-ip.sh install PUBLIC_IPV4
+docker compose -p focus-plan-sync -f compose.https.yaml ps
+```
+
+脚本生成一次令牌、启动独立代理和服务、先用 Let's Encrypt staging 验证 HTTP-01，再申请短期生产 IP 证书并按真实信任链检查 HTTPS。默认没有 ACME 账户联系邮箱；可在初次部署时提供。Certbot 5.4+ webroot 支持 IP 证书（[官方说明](https://letsencrypt.org/2026/03/11/shorter-certs-certbot/)）；证书约 160 小时有效（[官方说明](https://letsencrypt.org/2026/01/15/6day-and-ip-general-availability/)）。HTTP 入口仅 ACME 路径，只有 nginx 映射到宿主机 80/443，8787 完全不映射。所有真实业务数据经可信 HTTPS 和认证；切勿将令牌输出至云助手或聊天。
+
+证书签发并验证后，安装自动续签单元（必须成功启用才可发布正式客户端）：
+
+```sh
+install -m 644 systemd/focus-plan-sync-renew.{service,timer} /etc/systemd/system/
+systemctl daemon-reload
+systemctl enable --now focus-plan-sync-renew.timer
+systemctl start focus-plan-sync-renew.service
+systemctl status focus-plan-sync-renew.service --no-pager
+systemctl list-timers focus-plan-sync-renew.timer --all
+```
+
+续签失败会进入 systemd failed 状态及日志，需要额外配置主动告警并验证实际投递；建议另外从外部监控 HTTPS 证书剩余有效期（少于 72 小时报警）和服务可用性。不要把定时器启动成功当作续签成功。首次部署从外部网络验证 TLS/IP SAN/有效期、HTTP 非 ACME 路径返回 404、无令牌 API 返回 401、不允许的 Origin 返回 403，并核对 8787 无宿主机监听和现有服务不受影响。只有真实 HTTPS、续签及客户端验证后才发布。镜像拉取失败时停止并报告，不擅自替换源。
+
+本机尚未运行 Docker，因此生产清单、镜像拉取、nginx 实际配置解析、证书签发、续签及公网联通仍须在目标机器验证。
+
+## 另一种方式：已有 HTTPS 代理的获准部署
 
 ```sh
 umask 077

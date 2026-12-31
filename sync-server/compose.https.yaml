@@ -1,0 +1,53 @@
+# Independent production stack; use project name focus-plan-sync consistently.
+services:
+  sync:
+    build: .
+    restart: unless-stopped
+    env_file: .env
+    volumes:
+      - data:/data
+    read_only: true
+    cap_drop: [ALL]
+    security_opt:
+      - no-new-privileges:true
+    mem_limit: 384m
+    pids_limit: 64
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8787/healthz', timeout=3).close()"]
+      interval: 15s
+      timeout: 5s
+      retries: 5
+  proxy:
+    image: nginx:1.28-alpine
+    restart: unless-stopped
+    depends_on:
+      sync:
+        condition: service_healthy
+    ports:
+      - "80:80"
+      - "443:443"
+    volumes:
+      - ./proxy-runtime:/etc/nginx/conf.d:ro
+      - acme-webroot:/var/www/acme:ro
+      - letsencrypt:/etc/letsencrypt:ro
+    mem_limit: 128m
+    pids_limit: 64
+    security_opt:
+      - no-new-privileges:true
+  certbot:
+    image: certbot/certbot:v5.4.0
+    profiles: ["cert"]
+    volumes:
+      - acme-webroot:/var/www/acme
+      - letsencrypt:/etc/letsencrypt
+      - certbot-work:/var/lib/letsencrypt
+      - certbot-logs:/var/log/letsencrypt
+    mem_limit: 256m
+    security_opt:
+      - no-new-privileges:true
+volumes:
+  data:
+  acme-webroot:
+  letsencrypt:
+  certbot-work:
+  certbot-logs:

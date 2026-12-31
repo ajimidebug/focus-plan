@@ -1,0 +1,11 @@
+[Unit]
+Description=Check Time Accounting short-lived IP certificate twice daily
+
+[Timer]
+OnCalendar=*-*-* 02:00:00
+OnCalendar=*-*-* 14:00:00
+RandomizedDelaySec=20min
+Persistent=true
+
+[Install]
+WantedBy=timers.target
