@@ -428,6 +428,9 @@
   async function init() {
     if (App.updates) App.updates.init();
     if (!await S().load()) { if (App.updates) App.updates.showBlocked(); return; }
+    // Apply an explicitly staged download before auto-settlement or timer initialization.
+    if (App.syncBridge) await App.syncBridge.applyPending();
+    if (S().status().readOnly) { if(App.updates)App.updates.showBlocked(); return; }
 
     // 主导航
     document.querySelectorAll('.nav-btn').forEach(function (b) {

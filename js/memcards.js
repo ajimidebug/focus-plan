@@ -880,6 +880,31 @@
     return n;
   }
 
+  // Incoming synchronized photos are immutable by ID. Add missing assets in
+  // one transaction; never overwrite existing picture bytes, even across tabs.
+  async function addSyncPhotos(map) {
+    await readyPhotos();
+    if(!await flushPhotos())throw Error('本机图片尚未安全保存');
+    const entries=Object.entries(map);
+    if(!entries.length)return true;
+    const db=await phOpen();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(PH_STORE,'readwrite'),st=tx.objectStore(PH_STORE);
+      let reason='同步图片未能保存';
+      for(const [id,value] of entries){
+        const req=st.get(id);
+        req.onsuccess=()=>{
+          if(req.result&&req.result.dataUrl!==value){reason='发现同一图片标识对应不同内容，已停止恢复';tx.abort();return;}
+          if(!req.result)st.put({id,dataUrl:value,at:Date.now()},id);
+        };
+      }
+      tx.oncomplete=()=>{db.close();resolve(true);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error(reason));};
+    });
+    for(const [id,value] of entries)phCache[id]=value;
+    return true;
+  }
+
   function colImgCount(c) {
     return (c.cards || []).reduce(function (n, x) {
       return n + (x.frontImgs || []).length + (x.backImgs || []).length;
@@ -2374,7 +2399,7 @@
     phLoadAll: phLoadAll,
     cleanOrphanPhotos: cleanOrphanPhotos,
     readyPhotos: readyPhotos, flushPhotos: flushPhotos,
-    allPhotos: allPhotos, restorePhotos: restorePhotos,           // 💾 v121 备份带图
+    allPhotos: allPhotos, restorePhotos: restorePhotos, addSyncPhotos: addSyncPhotos,           // 💾 v121 备份带图
     photoMB: function () { return photoStats().mb; },
     orphanPhotoIds: orphanPhotoIds,
     photoStats: photoStats,

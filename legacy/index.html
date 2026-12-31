@@ -302,12 +302,33 @@
       </div>
       <section class="card settings-sync-card" data-settings-card="data">
         <h3>跨设备同步</h3>
-        <div class="settings-local-state"><span class="settings-state-dot" aria-hidden="true"></span><strong>仅本机保存</strong></div>
-        <p class="hint">目前尚未接入远程同步。手机、平板和电脑各自保留记录，可通过完整备份迁移数据。</p>
+        <div class="settings-local-state"><span class="settings-state-dot" aria-hidden="true"></span><strong id="sync-manual-state">仅本机保存</strong></div>
         <dl class="settings-sync-summary">
-          <div><dt>同步服务</dt><dd>未配置</dd></div>
-          <div><dt>最近远程同步</dt><dd>尚未同步</dd></div>
+          <div><dt>同步服务</dt><dd id="sync-endpoint">待配置 HTTPS</dd></div>
+          <div><dt>最近确认的同步</dt><dd id="sync-last">尚未同步</dd></div>
         </dl>
+        <p id="sync-unconfigured" class="hint">目前尚未接入远程同步。手机、平板和电脑各自保留记录，可通过完整备份迁移数据。</p>
+        <div id="sync-configured" hidden>
+          <label class="sync-label" for="sync-token">服务器访问令牌</label>
+          <input id="sync-token" class="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入访问令牌">
+          <div class="settings-actions sync-actions">
+            <button class="btn" type="button" data-sync-command="test">测试连接</button>
+            <button class="btn btn-primary" type="button" data-sync-command="check">检查同步</button>
+          </div>
+          <div id="sync-summary" class="sync-preview" hidden>
+            <strong>本机快照</strong><p id="sync-local"></p>
+            <strong>云端快照</strong><p id="sync-cloud"></p>
+            <div class="settings-actions sync-actions">
+              <button class="btn" type="button" data-sync-command="upload">上传本机</button>
+              <button class="btn" type="button" data-sync-command="download">应用云端</button>
+              <button class="btn" type="button" data-sync-command="export">导出云端备份</button>
+            </div>
+          </div>
+          <div class="settings-actions"><button class="btn" type="button" data-sync-command="history">云端历史版本</button></div>
+          <div id="sync-history"></div>
+        </div>
+        <p id="sync-status" class="hint" role="status" aria-live="polite"></p>
+        <button id="sync-recovery" class="btn" type="button" data-sync-command="recovery" hidden>下载同步前本机备份</button>
       </section>
       <div class="card" data-settings-card="data">
         <h3>完整备份与恢复</h3>

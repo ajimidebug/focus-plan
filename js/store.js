@@ -470,6 +470,103 @@
     do { current = pending; await current; } while (current !== pending);
     return !blocked && state.phase !== 'error' && state.phase !== 'loading';
   }
+  // Manual synchronization metadata is stored as separate keys, never in
+  // business exports. Staging and boot application are compare-and-swap.
+  const syncKeys = { base: 'sync-v1-base', pending: 'sync-v1-pending', recovery: 'sync-v1-recovery' };
+  async function syncRead(kind) {
+    if (!Object.hasOwn(syncKeys,kind)) throw Error('无效的同步记录');
+    const db=await idbOpen();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,'readonly'), req=tx.objectStore(DB_STORE).get(syncKeys[kind]);
+      tx.oncomplete=()=>{db.close();resolve(req.result??null);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error('同步状态读取失败'));};
+    });
+  }
+  async function syncWrite(kind,value) {
+    if (kind!=='base') throw Error('无效的同步记录');
+    const db=await idbOpen();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,'readwrite'), st=tx.objectStore(DB_STORE);
+      if(value===null)st.delete(syncKeys[kind]);else st.put(value,syncKeys[kind]);
+      tx.oncomplete=()=>{db.close();resolve(true);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error('同步状态保存失败'));};
+    });
+  }
+  const withoutMeta=x=>{const d={...x};delete d._storageRevision;delete d._storageCommit;return JSON.stringify(d);};
+  async function syncCommitted() {
+    if (!await flush()) throw Error('本机记录尚未安全保存');
+    const committed=await idbGet();
+    if(!committed||!stamp(committed)||stamp(committed)!==mirrorStamp||
+       withoutMeta(committed)!==withoutMeta(data)||blocked)throw Error('本机记录已变化，请重新检查同步');
+    return {data:committed, stamp:stamp(committed)};
+  }
+  async function syncBootRead() {
+    const committed=await idbGet();
+    if(!committed||stamp(committed)!==mirrorStamp||stamp(data)!==stamp(committed)||blocked)throw Error('本机记录已改变');
+    return {data:committed,stamp:stamp(committed)};
+  }
+  async function syncCancel(id) {
+    const db=await idbOpen();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,'readwrite'),st=tx.objectStore(DB_STORE),req=st.get(syncKeys.pending);
+      req.onsuccess=()=>{if(req.result?.id===id)st.delete(syncKeys.pending);};
+      tx.oncomplete=()=>{db.close();resolve(true);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error('同步准备取消失败'));};
+    });
+  }
+  async function syncStage(expected, envelope) {
+    const db=await idbOpen();
+    return new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,'readwrite'), st=tx.objectStore(DB_STORE);
+      let reason='同步准备保存失败';
+      const req=st.get(DB_KEY);
+      req.onsuccess=()=>{
+        if(stamp(req.result)!==expected||blocked||withoutMeta(req.result)!==withoutMeta(data)){
+          reason='本机记录已变化，请重新检查同步';tx.abort();return;
+        }
+        const check=st.get(syncKeys.pending);
+        check.onsuccess=()=>{if(check.result){reason='已有待应用的同步，请重新打开应用或取消';tx.abort();return;}
+          st.put({...envelope,expected},syncKeys.pending);
+        };
+      };
+      tx.oncomplete=()=>{db.close();resolve(true);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error(reason));};
+    });
+  }
+  // Only called before normal business initialization on a fresh page.
+  async function syncApplyBoot(envelope, candidate, recoveryPack) {
+    if(blocked||!loaded||!valid(candidate)||!envelope?.expected||!recoveryPack)throw Error('同步恢复条件不满足');
+    const next=normalise(JSON.parse(JSON.stringify(candidate)));
+    next._storageRevision=revision+1;next._storageCommit=uid();
+    const db=await idbOpen();
+    await new Promise((resolve,reject)=>{
+      const tx=db.transaction(DB_STORE,'readwrite'), st=tx.objectStore(DB_STORE);
+      let reason='同步恢复未写入';
+      const current=st.get(DB_KEY);
+      current.onsuccess=()=>{
+        if(stamp(current.result)!==envelope.expected||stamp(current.result)!==mirrorStamp||stamp(data)!==envelope.expected||blocked){reason='本机记录已改变，未覆盖';tx.abort();return;}
+        const req=st.get(syncKeys.pending);
+        req.onsuccess=()=>{
+          if(req.result?.id!==envelope.id){reason='同步恢复已取消或更换';tx.abort();return;}
+          // Previous complete backup, new main record, confirmed baseline and
+          // consumed stage are committed together or none of them is changed.
+          st.put(recoveryPack,syncKeys.recovery);
+          st.put(next,DB_KEY);st.put({...envelope.base,at:Date.now()},syncKeys.base);st.delete(syncKeys.pending);
+        };
+      };
+      tx.oncomplete=()=>{db.close();resolve(true);};
+      tx.onabort=tx.onerror=()=>{db.close();reject(Error(reason));};
+    });
+    data=next;revision=next._storageRevision;mirrorStamp=stamp(next);
+    let localOK=false;
+    try{
+      const other=JSON.parse(localStorage.getItem(KEY)||'null');
+      if(stamp(other)!==localStamp){stop('云端记录已写入数据库，但其他页面改变了备用副本，请重新打开或导出同步前备份');return true;}
+      localStorage.setItem(KEY,JSON.stringify(next));localStamp=stamp(next);localOK=true;
+    }catch(e){if(blocked)throw e;}
+    report(localOK?'saved':'warning',localOK?'已保存到本机':mirrorWarning);
+    return true;
+  }
   // A transaction may still be pending when the user closes or reloads a tab.
   // Browsers only show this prompt after user interaction; it cannot protect
   // against an operating-system kill, so the saving status remains essential.
@@ -637,6 +734,7 @@
   App.store = {
     habitRules: habitRules,
     load: load, save: save, flush: flush,
+    syncRead, syncWrite, syncCommitted, syncBootRead, syncCancel, syncStage, syncApplyBoot,
     status: function () { return Object.assign({}, state); },
     exportRecovery: exportRecovery,
     validate: function (obj) { try { return valid(obj) && !!normalise(JSON.parse(JSON.stringify(obj))); } catch (e) { return false; } },

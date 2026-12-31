@@ -22,7 +22,14 @@ export function verifyRelease(directory, expected = {}) {
   const walk = dir => readdirSync(dir).flatMap(name => { const f = path.join(dir, name), stat = lstatSync(f); assert(!stat.isSymbolicLink(), 'No symlinks in release'); return stat.isDirectory() ? walk(f) : [path.relative(root, f).split(path.sep).join('/')]; });
   assert.deepEqual([...seen].sort(), walk(root).filter(f => !['sw.js', 'version.json'].includes(f)).sort(), 'Manifest must cover every deployed file');
   for (const f of ['index.html', 'legacy-core.js', 'recovery.html', 'recovery.js', metadata.rollback]) assert(seen.has(f), 'Missing ' + f);
-  assert(read('index.html').toString().includes("window.__RELEASE = '" + metadata.id + "'"), 'HTML version mismatch');
+  const entryHTML=read('index.html').toString();
+  assert(entryHTML.includes("window.__RELEASE = '"+metadata.id+"'"),'HTML version mismatch');
+  const syncOrigin=entryHTML.match(/<meta name="focus-sync-origin" content="([^"]+)">/)?.[1];
+  if(syncOrigin){
+    const url=new URL(syncOrigin);
+    assert(url.protocol==='https:'&&url.origin===syncOrigin,'Loopback/test synchronization builds cannot be published');
+    assert(entryHTML.includes("connect-src 'self' "+syncOrigin+";"),'Synchronization origin CSP mismatch');
+  }
   const worker = read('sw.js').toString();
   assert(worker.includes("const RELEASE = '" + metadata.id + "'"));
   const embedded = worker.match(/const ASSETS = ([\s\S]*?);\s*const PREFIX/);

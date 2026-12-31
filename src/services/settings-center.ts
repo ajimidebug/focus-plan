@@ -1,4 +1,5 @@
 // Presentation only. Existing App.* handlers own all data writes and restores.
+import { installSyncSettings } from './sync-browser.mjs'
 export type SettingsSection = 'data'|'tasks'|'points'|'appearance'|'version'|'advanced'
 const sections: Record<SettingsSection,string> = {
   data:'数据与同步',tasks:'任务与计划',points:'积分与习惯',appearance:'主题外观',version:'版本与更新',advanced:'数据体检',
@@ -50,7 +51,8 @@ export function installSettingsCenter(actions:Actions) {
   }
   el.addEventListener('click',click)
   window.addEventListener('focus-float-mode',floatMode)
+  const disposeSync=installSyncSettings()
   selectSettingsSection('data')
   floatMode()
-  return ()=>{observer.disconnect();el.removeEventListener('click',click);window.removeEventListener('focus-float-mode',floatMode)}
+  return ()=>{disposeSync();observer.disconnect();el.removeEventListener('click',click);window.removeEventListener('focus-float-mode',floatMode)}
 }

@@ -24,6 +24,7 @@ const groups: {name:string,items:MenuItem[]}[] = [
 ]
 const names=Object.fromEntries([...primary,...groups.flatMap(g=>g.items)].filter((i:MenuItem)=>i.view).map((x:MenuItem)=>[x.view!,x.name]))
 const updateReady=ref(false)
+const syncConfigured=!!document.querySelector('meta[name="focus-sync-origin"]')
 let disposeSettings: (()=>void)|undefined
 function openSettings(section?:SettingsSection) {
   if(!screen.ready)return
@@ -81,7 +82,7 @@ onBeforeUnmount(()=>disposeSettings?.())
       <div ref="stats" class="shell-stats legacy-host" />
       <div class="shell-save-status" :data-state="screen.phase">
         <span class="shell-save-message" role="status">{{screen.storage}}</span>
-        <q-btn v-if="screen.ready" flat dense no-caps class="shell-status-link" label="仅本机" aria-label="跨设备同步与备份（目前仅本机保存）" @click="openSettings('data')" />
+        <q-btn v-if="screen.ready" flat dense no-caps class="shell-status-link" :label="syncConfigured?'同步':'仅本机'" :aria-label="syncConfigured?'打开跨设备同步与备份':'跨设备同步与备份（目前仅本机保存）'" @click="openSettings('data')" />
         <q-btn v-if="screen.ready && updateReady" flat dense no-caps class="shell-status-link shell-update-link" label="新版可用" @click="openSettings('version')" />
       </div>
     </q-header>
@@ -104,7 +105,7 @@ onBeforeUnmount(()=>disposeSettings?.())
             <div class="more-grid"><q-btn v-for="item in group.items" :key="item.name" flat no-caps :label="item.name" @click="openMenu(item)" /></div>
           </section>
         </q-card-section>
-        <q-card-section class="more-foot">版本 {{windowRelease}} · 数据保存在当前浏览器</q-card-section>
+        <q-card-section class="more-foot">版本 {{windowRelease}} · 本机记录优先</q-card-section>
       </q-card>
     </q-dialog>
   </q-layout>

@@ -1,0 +1,67 @@
+'use strict';
+// Requires an explicitly loopback-configured test build. Never use real data.
+const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),os=require('node:os'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
+const root=path.resolve(process.env.FOCUS_TEST_ROOT||'dist/spa'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'focus-sync-test-'));
+const token='local_browser_test_token_abcdefghijklmnopqrstuvwxyz',photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK0sAAAAASUVORK5CYII=';
+const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://localhost').pathname,file=path.resolve(root,'.'+(name==='/'?'/index.html':name));if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}fs.readFile(file,(e,b)=>{if(e){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)]||'text/html');res.end(b);});});
+const pause=ms=>new Promise(r=>setTimeout(r,ms));
+(async()=>{
+ await new Promise(r=>server.listen(0,'127.0.0.1',r));
+ const base='http://127.0.0.1:'+server.address().port;
+ const service=spawn('python3',['sync-server/server.py'],{env:{...process.env,FOCUS_SYNC_TOKEN:token,FOCUS_SYNC_ORIGINS:base,FOCUS_SYNC_DB:path.join(dir,'test.sqlite3'),FOCUS_SYNC_BIND:'127.0.0.1',FOCUS_SYNC_PORT:'8787'},stdio:['ignore','ignore','inherit']});
+ const api='http://127.0.0.1:8787',auth={Authorization:'Bearer '+token};
+ let browser;
+ try{
+  for(let i=0;i<50;i++){try{if((await fetch(api+'/healthz')).ok)break;}catch{}await pause(100)}
+  browser=await chromium.launch({headless:true,...(process.env.FOCUS_CHROMIUM?{executablePath:process.env.FOCUS_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
+  const contexts=await Promise.all([1280,390].map(width=>browser.newContext({viewport:{width,height:844},serviceWorkers:'block',timezoneId:'Asia/Shanghai',acceptDownloads:true})));
+  const pages=await Promise.all(contexts.map(async c=>{const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.error('PAGE ERROR',e.message));await p.clock.setFixedTime(new Date('2026-12-29T12:00:00+08:00'));await p.goto(base+'/#/settings');await p.waitForFunction(()=>window.App?.app?.ready);await p.locator('#sync-token').waitFor({state:'visible'});return p}));
+  const [a,b]=pages;
+  await a.evaluate(async photo=>{
+    const s=App.store,d=s.data();d.settings.aiKey='local-only-A';d.settings.theme='dark';
+    d.queue.push({id:'sync-task-a',text:'同步测试任务',points:5,createdAt:'2026-12-29T00:00:00Z'});
+    d.ledger.push({id:'sync-ledger-a',date:'2026-12-29',type:'earn-ideal',points:5,leisure:0,at:'2026-12-29T00:00:00Z'});
+    d.memcards=[{id:'collection',name:'同步卡片',cards:[{id:'card',front:'test',back:'test',frontImgs:['sync-photo'],backImgs:[]}]}];
+    await App.memcards.readyPhotos();await App.memcards.addSyncPhotos({'sync-photo':photo});
+    if(!await s.save())throw Error('fixture save failed');
+  },photo);
+  await b.evaluate(async()=>{const d=App.store.data();d.settings.aiKey='local-only-B';d.settings.theme='ocean';d.ledger.push({id:'local-b-original',date:'2026-12-29',type:'earn-ideal',points:2,leisure:0,at:'2026-12-29T00:00:00Z'});await App.store.save()});
+  async function cmd(p,id){await p.locator('[data-sync-command="'+id+'"]').click()}
+  async function status(p,re){await p.waitForFunction(pattern=>new RegExp(pattern).test(document.getElementById('sync-status').textContent),re.source,{timeout:15000});return p.locator('#sync-status').innerText()}
+  await a.locator('#sync-token').fill('incorrect_token_abcdefghijklmnopqrstuvwxyz');await cmd(a,'test');await status(a,/不正确/);
+  await a.locator('#sync-token').fill(token);await cmd(a,'test');await status(a,/连接与身份验证成功/);
+  await cmd(a,'check');await status(a,/云端尚无记录/);
+  await cmd(a,'upload');await status(a,/已确认云端保存/);
+  const st=await (await fetch(api+'/v1/state',{headers:auth})).json(),raw=await (await fetch(api+'/v1/snapshot',{headers:{...auth,'If-Match':'"'+st.current.rev+'"'}})).text(),cloud=JSON.parse(raw);
+  assert(!raw.includes('local-only-A'));assert.equal(cloud.data.ledger[0].id,'sync-ledger-a');assert.equal(cloud.photos['sync-photo'],photo);
+  await b.locator('#sync-token').fill(token);await cmd(b,'check');await status(b,/首次连接/);
+  await cmd(b,'download');await b.waitForFunction(()=>window.App?.app?.ready&&window.App.store.data().ledger.some(x=>x.id==='sync-ledger-a'),null,{timeout:30000});
+  await b.locator('#sync-token').waitFor({state:'visible'});await status(b,/云端记录已应用/);
+  const restored=await b.evaluate(async()=>({ledger:App.store.data().ledger.map(x=>x.id),queue:App.store.data().queue.map(x=>x.id),key:App.store.settings().aiKey,theme:App.store.settings().theme,photo:App.memcards.allPhotos()['sync-photo'],backup:JSON.parse(await App.store.syncRead('recovery')).data.ledger.map(x=>x.id)}));
+  assert(restored.ledger.includes('sync-ledger-a'));assert(restored.queue.includes('sync-task-a'));assert.equal(restored.key,'local-only-B');assert.equal(restored.theme,'ocean');assert.equal(restored.photo,photo);assert(restored.backup.includes('local-b-original'));
+  assert.equal(await b.locator('#sync-token').inputValue(),'');
+  await b.goto(base+'/recovery.html');
+  const recoveryPromise=b.waitForEvent('download');
+  await b.locator('#export-sync-recovery').click();
+  const recoveryFile=await recoveryPromise;
+  const recovery=JSON.parse(fs.readFileSync(await recoveryFile.path(),'utf8'));
+  assert(recovery.data.ledger.some(x=>x.id==='local-b-original'));
+  await b.goto(base+'/#/settings');await b.waitForFunction(()=>window.App?.app?.ready);
+  await b.locator('#sync-token').waitFor({state:'visible'});
+  await b.locator('#sync-token').fill(token);await cmd(b,'check');await status(b,/本机与云端记录一致/);
+  assert.equal(await b.locator('[data-sync-command=upload]').isEnabled(),false);
+  await a.evaluate(async()=>{App.store.data().queue.push({id:'edit-a',text:'A modification',points:1});await App.store.save()});
+  await b.evaluate(async()=>{App.store.data().queue.push({id:'edit-b',text:'B modification',points:1});await App.store.save()});
+  await cmd(a,'check');await status(a,/本机有新改动/);await cmd(a,'upload');await status(a,/已确认云端保存/);
+  await b.locator('#sync-token').fill(token);await cmd(b,'check');await status(b,/双方记录已变化/);
+  assert(await b.evaluate(()=>App.store.data().queue.some(x=>x.id==='edit-b')));
+  await cmd(b,'history');await status(b,/已读取云端历史版本/);assert.equal(await b.locator('.sync-history-row').count(),2);
+  for(const p of pages)assert(await p.evaluate(()=>document.documentElement.scrollWidth<=document.documentElement.clientWidth+1));
+  // Local edits after the preview abort before any stale replacement.
+  await cmd(b,'check');await status(b,/双方记录已变化/);
+  await b.evaluate(async()=>{App.store.data().queue.push({id:'new-after-preview',text:'later',points:1});await App.store.save()});
+  await cmd(b,'upload');await status(b,/检查后本机记录发生变化/);
+  assert(await b.evaluate(()=>App.store.data().queue.some(x=>x.id==='new-after-preview')));
+  console.log('Two isolated browser devices: auth, upload, download, picture, local-only settings, recovery backup, conflict, history and stale preview passed.');
+ }finally{await browser?.close();service.kill();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}
+})().catch(e=>{console.error(e);process.exitCode=1});

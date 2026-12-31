@@ -1,0 +1,7 @@
+{
+  "format": 1,
+  "dataKeys": ["version","createdAt","settings","days","ledger","queue","queueDone","daily","trash","memoIdealDefaultVersion","memoNotes","memoEvents","memoProjects","memoFlow","memoEconomy","memoCurrency","memoFinanceAudit","memoHabitPlans","memoHabitPenalties","memoRecurrence","memoReview","memoSchedule","memoThree","memoDeleted","memoGoals","memoWishes","memoTaskGroups","memoExecutionQueue","memoExecutionCurrent","memoExecutionWaiting","checkins","memcards","mistakes","subjects","topics","exams","milestones","badges","lectureQueue","extDebt"],
+  "settingsKeys": ["taskStart","taskEnd","extStart","extEnd","baseRewardTime","baseRewardPoints","idealPoints","extPoints","subDefaultPoints","perfectRewardTime","perfectRewardPoints","extAppendable","extStrict","extDebtRate","groupRewardPoints","rollover","autoEndDay","autoEndDayAt","recordMode","restRewardPoints","srRestAt","srRestMin","srMaxMin","srEnableProgress","srEnableTime","srCooldownMin","splitEnabled","hourPlanDefaultMin","hourDistractCut","srEnabled","srDeadline","srGaps","srPlanGaps","srPerDay","srPoints","srKpPoints","srFinishBonus","slotOn","slotNewStart","slotNewEnd","lectureBonusPts","queuePoints","redeemTable","dailyPoints","reviewDefaultPoints","memoBountyThreshold"],
+  "maxBytes": 33554432,
+  "historyLimit": 20
+}

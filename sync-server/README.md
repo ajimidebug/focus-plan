@@ -1,0 +1,58 @@
+# 时间会计同步服务 · 第一阶段（候选，尚未部署）
+
+单用户、快照级手动同步；没有云端自动合并、后台同步或计时移交。使用 Python 标准库与 SQLite，无额外 Python 包。服务器和旧 Obsidian 同步服务完全独立；不使用 9000 或 8888。生产必须通过可信 HTTPS 反向代理，禁止直接暴露 HTTP API。
+
+## 部署前检查
+
+- 确认 127.0.0.1:8787 未被占用，Docker/Compose 正常；核对 Docker 版本安全更新、宿主机防火墙和云安全组（尤其 Docker 旧版 loopback 发布限制）。不要变更已有服务。
+- 确定独立、可信的 HTTPS 服务地址（若使用中国大陆服务器域名，核对备案和接入条件）。现有 GitHub Pages 网站保持原地址，避免浏览器 origin 变化导致原本地数据不可见。
+- 配置仅 HTTPS 入口的反向代理到 `http://127.0.0.1:8787`。请求体上限 32 MiB，合理超时（例如 180 秒）与请求速率限制。保留 Authorization、Origin、If-Match、If-None-Match、ETag；不要额外设置宽泛 CORS，不缓存同步接口，不记录请求正文或访问令牌。所有外部访问均经认证（healthz 无敏感信息）。
+- 不在云助手对话或聊天中回显令牌；令牌由服务器生成、保存在权限 600 的 .env，用户应通过受控方式在设备输入。
+
+## 在获准部署后，在本目录执行
+
+```sh
+umask 077
+test ! -e .env && python3 -c 'import secrets; print("FOCUS_SYNC_TOKEN="+secrets.token_urlsafe(32)); print("FOCUS_SYNC_ORIGINS=https://ajimidebug.github.io")' > .env
+chmod 600 .env
+docker compose config --quiet
+docker compose up -d --build
+docker compose ps
+curl -fsS http://127.0.0.1:8787/healthz
+```
+
+如果 .env 已经存在，不使用上述生成命令覆盖旧令牌。部署前先验证实际镜像拉取、端口、安全组；不要自动配置镜像加速器，不开放公网 8787。Docker 这里采用 127.0.0.1 映射，容器非 root、只读根文件系统，独立卷保存数据库，384 MiB 内存上限。执行验证后通过反向代理检查真实 HTTPS 和允许/拒绝来源；不要向公开代理传真实数据。
+
+当前执行环境未安装 Docker，因此容器的实际构建及服务器运行检查仍待完成。
+
+## 客户端构建和连接
+
+```sh
+FOCUS_SYNC_ORIGIN=https://your-verified-sync-origin.example npm run build
+```
+
+地址是唯一完整 origin（不带路径/末尾斜杠）。打包器只对它放行 CSP，普通构建不增加外部连接权限。不得把令牌放在构建环境、仓库或 URL 中。正式发布需要把真实地址接入发布构建并验证线上 manifest。
+
+进入设置 → 数据与同步，输入令牌（本次页面内有效），测试连接，检查同步，然后根据预览明确选择上传/应用云端。下载会重新打开应用，在启动自动结算之前验证并应用。下载前结束所有计时（包括已暂停但尚未结束的会话）、休息和小时计划。设备间正常切换建议先上传、后检查并下载；发生冲突先导出双方备份，不默认选任何一方。
+
+## 云端数据与备份
+
+- 当前及最近 19 个前版本（共 20 份），每份不超过 32 MiB；历史可下载为兼容完整备份。服务器控制版本号和条件写入，重复发送同一内容不新增版本。
+- SQLite 保留历史不是异地备份；服务器故障可能同时丢失这些版本。使用 SQLite backup API（不要直接复制运行中的 SQLite 主文件，WAL 可能含最新记录），定期下载到独立位置，验证可恢复。不要使用 `docker compose down -v` 删除卷。
+- 本地同步前完整备份保留最近一份，设置页可下载；旧照片不因同步删除；独立恢复入口也可导出最近一份。云端历史导出的文件不包含设备本地设置，若通过旧版人工恢复入口导入，先独立保存本机设置与完整备份。
+- 全量快照临时上限 32 MiB，超限拒绝上传；实际数据规模未知，后续根据实测引入图片内容寻址或增量同步。未实现记录级合并、自动同步、长期凭据保存、跨设备计时接续。
+- 日志、前端构建及云快照不含服务令牌。业务数据会传至用户服务器；服务器 SQLite 未加应用层端到端加密，需靠宿主机权限、HTTPS、数据卷和独立备份保障安全。
+
+## 本地测试（无真实服务器、无用户数据）
+
+从仓库根目录运行：
+
+```sh
+python3 -m unittest discover -s sync-server -p 'test_*.py' -v
+node --test test/sync-{core,store,plan}.test.cjs
+FOCUS_SYNC_ORIGIN=http://127.0.0.1:8787 FOCUS_SYNC_TEST=1 npm run build
+node test/sync-manual.integration.cjs
+npm run verify  # 重建默认、未连接的候选；不要发布 loopback 测试产物
+```
+
+只有显式测试标志允许 loopback HTTP。浏览器测试使用两个隔离的数据存储与临时 SQLite 数据库。若测试环境没有 Playwright 浏览器，可用 `FOCUS_CHROMIUM=/path/to/chromium` 指定兼容 Chromium；不要混同正式 Playwright CI 验证。

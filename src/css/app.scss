@@ -751,3 +751,15 @@ body.framework-layout #view-settings .settings-actions { margin-top:8px; }
 body.framework-layout #view-settings .settings-sections .btn:focus-visible,
 body.framework-layout #view-settings .settings-actions .btn:focus-visible,
 .more-grid .q-btn:focus-visible { outline:2px solid var(--primary);outline-offset:2px; }
+
+/* Manual synchronization, isolated within the existing settings center. */
+.settings-sync-card #sync-configured[hidden],
+.settings-sync-card [hidden] { display:none !important; }
+.settings-sync-card .sync-label { display:block; margin:10px 0 5px; font-weight:600; }
+.settings-sync-card .sync-token { width:100%; min-height:42px; border:1px solid var(--line); border-radius:8px; padding:8px 10px; color:var(--ink); background:var(--card); box-sizing:border-box; }
+.settings-sync-card .sync-actions { margin-top:8px; }
+.settings-sync-card .sync-preview { margin:12px 0; padding:12px; border:1px solid var(--line); border-radius:10px; }
+.settings-sync-card .sync-preview p { margin:3px 0 9px; overflow-wrap:anywhere; }
+.settings-sync-card #sync-endpoint { overflow-wrap:anywhere; }
+.settings-sync-card #sync-status[data-error="true"] { color:#b91c1c; font-weight:600; }
+.settings-sync-card .sync-history-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid var(--line); }

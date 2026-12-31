@@ -17,3 +17,8 @@ public/html-safety.js
 browser-results/
 .release/
 .openai/
+
+# Synchronization server secrets and local Python artifacts
+sync-server/.env
+sync-server/__pycache__/
+sync-server/*.sqlite3*

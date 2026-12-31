@@ -26,7 +26,17 @@ for(const asset of previous.assets){
   writeFileSync(target,body);
 }
 const entry=path.join(out,'index.html');
-writeFileSync(entry,readFileSync(entry,'utf8').replace(/window\.__RELEASE\s*=\s*'[^']*'/,"window.__RELEASE = '"+version+"'"));
+let entryHTML=readFileSync(entry,'utf8').replace(/window\.__RELEASE\s*=\s*'[^']*'/,"window.__RELEASE = '"+version+"'");
+const configured=process.env.FOCUS_SYNC_ORIGIN;
+if(configured){
+  const url=new URL(configured);
+  const loopback=process.env.FOCUS_SYNC_TEST==='1'&&url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname);
+  if(configured!==url.origin||url.username||url.password||!(url.protocol==='https:'||loopback))throw Error('FOCUS_SYNC_ORIGIN must be one exact HTTPS origin; loopback requires test flag');
+  // No wildcard, no arbitrary runtime host, no credential in the build.
+  entryHTML=entryHTML.replace("connect-src 'self';","connect-src 'self' "+url.origin+";");
+  entryHTML=entryHTML.replace('</head>','<meta name="focus-sync-origin" content="'+url.origin+'">\n</head>');
+}
+writeFileSync(entry,entryHTML);
 const walk=(dir)=>readdirSync(dir,{withFileTypes:true}).flatMap(e=>e.isDirectory()?walk(path.join(dir,e.name)):[path.join(dir,e.name)]);
 writeFileSync(path.join(out,'.nojekyll'),'');
 const assets=walk(out).sort().filter(p=>!['sw.js','version.json'].includes(path.basename(p))).map(file=>({url:'./'+path.relative(out,file).split(path.sep).join('/')+'?v='+version,sha256:createHash('sha256').update(readFileSync(file)).digest('hex')}));
