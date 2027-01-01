@@ -22,6 +22,7 @@ class DeployTest(unittest.TestCase):
         (bin_dir / "docker").write_text(r'''#!/bin/bash
 printf '%s\n' "$*" >> "$MOCK_LOG"
 case "$*" in
+  *"image inspect"*) [[ "${FAIL_IMAGE:-}" != 1 ]]; exit $? ;;
   *"test -s"*) test -f "$MOCK_CERT"; exit $? ;;
   *"certonly"*"--staging"*) [[ "${FAIL_STAGE:-}" != 1 ]]; exit $? ;;
   *"certonly"*) touch "$MOCK_CERT" ;;
@@ -56,6 +57,25 @@ exit 0
         self.assertEqual(result.returncode, 0, result.stderr)
         self.assertEqual(token, token_file.read_text())
         self.assertEqual(self.log.read_text().count("--staging"), 1)
+
+    def test_offline_install_and_renew_never_pull_or_build(self):
+        result = self.run_deploy("install", "8.8.4.4", FOCUS_SYNC_OFFLINE="1")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertTrue((self.root / "proxy-runtime/offline-images").exists())
+        calls = self.log.read_text()
+        self.assertIn("up -d --no-build --pull never sync proxy", calls)
+        self.assertNotIn("up -d --build", calls)
+        self.assertIn("--pull never certbot certonly", calls)
+        self.log.write_text("")
+        result = self.run_deploy("renew")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertIn("--pull never certbot renew", self.log.read_text())
+
+    def test_offline_missing_image_stops_before_start(self):
+        result = self.run_deploy("install", "8.8.4.4", FOCUS_SYNC_OFFLINE="1", FAIL_IMAGE="1")
+        self.assertNotEqual(result.returncode, 0)
+        self.assertNotIn("up -d", self.log.read_text())
+        self.assertFalse((self.root / "proxy-runtime/offline-images").exists())
 
     def test_staging_failure_stops_before_production(self):
         result = self.run_deploy("install", "8.8.4.4", FAIL_STAGE="1")

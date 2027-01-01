@@ -4,7 +4,11 @@ set -euo pipefail
 umask 077
 cd -- "$(dirname -- "${BASH_SOURCE[0]}")"
 dc() { docker compose -p focus-plan-sync -f compose.https.yaml "$@"; }
-certbot() { dc run --rm --no-deps certbot "$@"; }
+offline() { [[ "${FOCUS_SYNC_OFFLINE:-0}" == 1 || -f proxy-runtime/offline-images ]]; }
+certbot() {
+    if offline; then dc run --rm --no-deps --pull never certbot "$@"
+    else dc run --rm --no-deps certbot "$@"; fi
+}
 die() { echo "$*" >&2; exit 1; }
 validate_ip() {
     python3 - "$1" <<'PY'
@@ -49,7 +53,16 @@ PY
     chmod 600 .env
     cp proxy/http.conf proxy-runtime/http.conf
     dc config --quiet
-    dc up -d --build sync proxy
+    if offline; then
+        # A verified offline bundle includes the built sync image; do not contact a registry.
+        for image in nginx:1.28-alpine certbot/certbot:v5.4.0 focus-plan-sync-sync:latest; do
+            docker image inspect "$image" >/dev/null || die "Missing offline image: $image"
+        done
+        printf '1\n' > proxy-runtime/offline-images
+        dc up -d --no-build --pull never sync proxy
+    else
+        dc up -d --build sync proxy
+    fi
     # Stage first, with isolated temporary ACME state. Do not store a staging
     # certificate in the production renewal directory or configure nginx for it.
     if ! dc exec -T proxy test -s "/etc/letsencrypt/live/$ip/fullchain.pem"; then

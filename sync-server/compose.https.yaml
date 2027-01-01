@@ -1,6 +1,7 @@
 # Independent production stack; use project name focus-plan-sync consistently.
 services:
   sync:
+    image: focus-plan-sync-sync:latest
     build: .
     restart: unless-stopped
     env_file: .env

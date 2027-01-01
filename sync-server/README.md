@@ -36,6 +36,25 @@ systemctl list-timers focus-plan-sync-renew.timer --all
 
 续签失败会进入 systemd failed 状态及日志，需要额外配置主动告警并验证实际投递；建议另外从外部监控 HTTPS 证书剩余有效期（少于 72 小时报警）和服务可用性。不要把定时器启动成功当作续签成功。首次部署从外部网络验证 TLS/IP SAN/有效期、HTTP 非 ACME 路径返回 404、无令牌 API 返回 401、不允许的 Origin 返回 403，并核对 8787 无宿主机监听和现有服务不受影响。只有真实 HTTPS、续签及客户端验证后才发布。镜像拉取失败时停止并报告，不擅自替换源。
 
+### Docker Hub 不可达时：离线镜像包
+
+测试分支的 `.github/workflows/sync-offline-images.yml` 可在 GitHub Actions 上从官方 Docker Hub 拉取 linux/amd64 镜像，构建同步服务，用实际 Docker 检查本地镜像启动，再导出一次性制品（镜像包、SHA256SUMS、构建来源记录）。该工作流不发布网站、不开设额外云资源；镜像包必须在工作流成功后下载，保留期 7 天。
+
+目标 ECS 需确认 `uname -m` 为 `x86_64`。上传并解压外层下载 ZIP 到安全临时目录，确认 SHA256SUMS、provenance.txt 中提交号和当前候选提交完全一致，再执行：
+
+```sh
+sha256sum -c SHA256SUMS
+docker load -i focus-plan-sync-linux-amd64.tar.gz
+```
+
+核验已导入镜像的架构、ID、构建提交与 provenance.txt 一致。更新服务器候选代码时保留现有 .env 和 proxy-runtime；不要重建令牌或删除数据卷。随后在 `sync-server` 目录运行：
+
+```sh
+FOCUS_SYNC_OFFLINE=1 bash deploy-ip.sh install PUBLIC_IPV4
+```
+
+脚本使用镜像包里的预构建服务，通过 `--no-build --pull never` 启动；离线标记保留到续签。Certbot 仍需访问 Let's Encrypt，公网 ACME 验证及生产证书仍要成功。后续更新镜像需重新构建离线包，不能假设镜像自动升级。
+
 本机尚未运行 Docker，因此生产清单、镜像拉取、nginx 实际配置解析、证书签发、续签及公网联通仍须在目标机器验证。
 
 ## 另一种方式：已有 HTTPS 代理的获准部署

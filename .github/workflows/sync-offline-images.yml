@@ -1,0 +1,67 @@
+name: Build time accounting offline test images
+on:
+  push:
+    branches: [sync/phase1]
+    paths:
+      - '.github/workflows/sync-offline-images.yml'
+      - 'sync-server/**'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: focus-plan-offline-images
+  cancel-in-progress: false
+jobs:
+  archive:
+    if: github.ref == 'refs/heads/sync/phase1'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Pull official amd64 images and build snapshot API
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(uname -m)" = x86_64
+          docker pull --platform linux/amd64 docker.io/library/nginx:1.28-alpine
+          docker pull --platform linux/amd64 docker.io/library/python:3.12-slim
+          docker pull --platform linux/amd64 docker.io/certbot/certbot:v5.4.0
+          docker build --platform linux/amd64 --pull=false --label "org.opencontainers.image.revision=$GITHUB_SHA" -t focus-plan-sync-sync:latest sync-server
+      - name: Verify isolated service using only local images
+        shell: bash
+        working-directory: sync-server
+        run: |
+          set -euo pipefail
+          python3 -m unittest discover -s . -p 'test_*.py' -q
+          umask 077
+          printf 'FOCUS_SYNC_TOKEN=%s\nFOCUS_SYNC_ORIGINS=https://ajimidebug.github.io\n' "$(openssl rand -hex 32)" > .env
+          mkdir -p proxy-runtime
+          cp proxy/http.conf proxy-runtime/http.conf
+          dc() { docker compose -p focus-plan-sync -f compose.https.yaml "$@"; }
+          trap 'dc down --volumes --remove-orphans' EXIT
+          dc config --quiet
+          dc up -d --no-build --pull never sync proxy
+          dc exec -T sync python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8787/healthz", timeout=10).read().decode())'
+          dc exec -T proxy nginx -t
+          dc run --rm --no-deps --pull never certbot --version
+          test "$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-connrefused http://127.0.0.1/)" = 404
+      - name: Export checksummed Docker archive with provenance
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p bundle
+          images=(nginx:1.28-alpine python:3.12-slim certbot/certbot:v5.4.0 focus-plan-sync-sync:latest)
+          printf 'commit=%s\nplatform=linux/amd64\n' "$GITHUB_SHA" > bundle/provenance.txt
+          docker image inspect --format '{{join .RepoTags ","}} {{.Id}} {{.Architecture}} {{join .RepoDigests ","}}' "${images[@]}" >> bundle/provenance.txt
+          docker save "${images[@]}" | gzip -1 > bundle/focus-plan-sync-linux-amd64.tar.gz
+          (cd bundle && sha256sum focus-plan-sync-linux-amd64.tar.gz provenance.txt > SHA256SUMS)
+          ls -lh bundle
+      - uses: actions/upload-artifact@v4
+        with:
+          name: focus-plan-sync-linux-amd64
+          path: bundle/
+          compression-level: 0
+          retention-days: 7
+          if-no-files-found: error
