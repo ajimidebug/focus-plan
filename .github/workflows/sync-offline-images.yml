@@ -39,14 +39,17 @@ jobs:
           printf 'FOCUS_SYNC_TOKEN=%s\nFOCUS_SYNC_ORIGINS=https://ajimidebug.github.io\n' "$(openssl rand -hex 32)" > .env
           mkdir -p proxy-runtime
           cp proxy/http.conf proxy-runtime/http.conf
-          dc() { docker compose -p focus-plan-sync -f compose.https.yaml "$@"; }
+          # The hosted runner may reserve port 443. Test the actual services
+          # without publishing host ports; the ECS compose file is untouched.
+          printf 'services:\n  proxy:\n    ports: !reset []\n' > .compose-ci.yaml
+          dc() { docker compose -p focus-plan-sync -f compose.https.yaml -f .compose-ci.yaml "$@"; }
           trap 'dc down --volumes --remove-orphans' EXIT
           dc config --quiet
           dc up -d --no-build --pull never sync proxy
           dc exec -T sync python -c 'import urllib.request; print(urllib.request.urlopen("http://127.0.0.1:8787/healthz", timeout=10).read().decode())'
           dc exec -T proxy nginx -t
           dc run --rm --no-deps --pull never certbot --version
-          test "$(curl -sS -o /dev/null -w '%{http_code}' --retry 5 --retry-connrefused http://127.0.0.1/)" = 404
+          dc exec -T sync python -c 'import urllib.request,urllib.error; exec("try:\n urllib.request.urlopen(\"http://proxy/\", timeout=10)\nexcept urllib.error.HTTPError as e:\n assert e.code == 404, e.code\nelse:\n raise AssertionError(\"expected HTTP 404\")")'
       - name: Export checksummed Docker archive with provenance
         shell: bash
         run: |
