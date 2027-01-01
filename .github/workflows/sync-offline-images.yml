@@ -57,7 +57,7 @@ jobs:
           mkdir -p bundle
           images=(nginx:1.28-alpine python:3.12-slim certbot/certbot:v5.4.0 focus-plan-sync-sync:latest)
           printf 'commit=%s\nplatform=linux/amd64\n' "$GITHUB_SHA" > bundle/provenance.txt
-          docker image inspect --format '{{join .RepoTags ","}} {{.Id}} {{.Architecture}} {{join .RepoDigests ","}}' "${images[@]}" >> bundle/provenance.txt
+          docker image inspect "${images[@]}" | python3 -c 'import json,sys; [print(",".join(x.get("RepoTags") or []), x["Id"], x["Architecture"], ",".join(x.get("RepoDigests") or [])) for x in json.load(sys.stdin)]' >> bundle/provenance.txt
           docker save "${images[@]}" | gzip -1 > bundle/focus-plan-sync-linux-amd64.tar.gz
           (cd bundle && sha256sum focus-plan-sync-linux-amd64.tar.gz provenance.txt > SHA256SUMS)
           ls -lh bundle
