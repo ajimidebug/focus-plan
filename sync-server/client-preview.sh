@@ -45,7 +45,26 @@ case "${1:-}" in
     [[ -f client-preview-assets/index.html && -f client-preview-assets/version.json ]] || die "Extract the verified preview bundle first"
     grep -Fq '<meta name="focus-sync-preview" content="1">' client-preview-assets/index.html || die "Not an isolated preview build"
     mount_ok data || die "Unexpected original data volume"
-    preview config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); s=c["services"]["sync"]; data=[v for v in s["volumes"] if v["target"]=="/data"]; assert len(data)==1 and data[0]["source"]=="preview-data"; assert s["environment"]["FOCUS_SYNC_ORIGINS"]==sys.argv[1]; assert len([v for v in c["services"]["proxy"]["volumes"] if v["target"]=="/usr/share/nginx/html/client-test"])==1' "$FOCUS_SYNC_PREVIEW_ORIGIN"
+    # Independent disposable credential: a cached preview page must never have
+    # the production credential after the original data volume is restored.
+    if [[ ! -e proxy-runtime/.preview-token ]]; then
+        python3 -c 'import secrets; print(secrets.token_urlsafe(32))' > proxy-runtime/.preview-token
+    fi
+    chmod 600 proxy-runtime/.preview-token
+    FOCUS_SYNC_PREVIEW_TOKEN="$(cat proxy-runtime/.preview-token)"
+    [[ "$FOCUS_SYNC_PREVIEW_TOKEN" =~ ^[A-Za-z0-9_-]{32,256}$ ]] || die "Invalid preview token"
+    export FOCUS_SYNC_PREVIEW_TOKEN
+    python3 - <<'PYTOKEN'
+import os
+with open(".env") as f:
+    for line in f:
+        if line.startswith("FOCUS_SYNC_TOKEN="):
+            assert line.strip().split("=",1)[1] != os.environ["FOCUS_SYNC_PREVIEW_TOKEN"], "Preview credential must be distinct"
+            break
+    else:
+        raise SystemExit("Missing original credential")
+PYTOKEN
+    preview config --format json | python3 -c 'import json,sys; c=json.load(sys.stdin); s=c["services"]["sync"]; data=[v for v in s["volumes"] if v["target"]=="/data"]; assert len(data)==1 and data[0]["source"]=="preview-data"; assert s["environment"]["FOCUS_SYNC_ORIGINS"]==sys.argv[1]; assert s["environment"]["FOCUS_SYNC_TOKEN"]==__import__("os").environ["FOCUS_SYNC_PREVIEW_TOKEN"]; assert len([v for v in c["services"]["proxy"]["volumes"] if v["target"]=="/usr/share/nginx/html/client-test"])==1' "$FOCUS_SYNC_PREVIEW_ORIGIN"
     cp "$tls" "$original"
     python3 - "$original" "$tls" <<'PY'
 import sys,os

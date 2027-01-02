@@ -109,6 +109,6 @@ npm run verify  # 重建默认、未连接的候选；不要发布 loopback 测�
 
 预览构建：FOCUS_SYNC_PREVIEW=1 npm run build。独立 HTTPS IP 页面 /client-test/ 只连接自己的网站 origin，禁止在正式 GitHub Pages origin 初始化。常规 release 验证拒绝预览构建。只使用测试记录，禁止导入真实备份。
 
-将验证后的预览静态包解包至 sync-server/client-preview-assets/。经授权运行 bash client-preview.sh enable。短暂重建 sync/proxy 容器，仅用本地镜像，原数据卷 focus-plan-sync_data 不挂载，使用独立 focus-plan-sync_preview-data，来源限制改为预览 HTTPS IP。原令牌、证书、续签服务、端口及现有其他服务均不变。预览期间不重新运行 install。
+将验证后的预览静态包解包至 sync-server/client-preview-assets/。经授权运行 bash client-preview.sh enable。短暂重建 sync/proxy 容器，仅用本地镜像，原数据卷 focus-plan-sync_data 不挂载，使用独立 focus-plan-sync_preview-data，来源限制改为预览 HTTPS IP。原正式令牌、证书、续签服务、端口及现有其他服务均不变。预览单独生成权限 600 的 proxy-runtime/.preview-token，仅由用户在自己的服务器终端查看并输入测试页；不要回显到聊天。预览期间不重新运行 install。
 
 联调完成运行 bash client-preview.sh disable，恢复原 TLS、原数据卷、原来源限制，测试卷保留，不自动删除任何数据。正式发布需另行批准。

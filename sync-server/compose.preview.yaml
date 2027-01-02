@@ -2,6 +2,7 @@
 services:
   sync:
     environment:
+      FOCUS_SYNC_TOKEN: "${FOCUS_SYNC_PREVIEW_TOKEN:?set by client-preview.sh}"
       FOCUS_SYNC_ORIGINS: "${FOCUS_SYNC_PREVIEW_ORIGIN:?set by client-preview.sh}"
     volumes:
       - preview-data:/data
