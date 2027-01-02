@@ -22,10 +22,29 @@ export async function hash(text){
   const bytes=new TextEncoder().encode(text)
   return Array.from(new Uint8Array(await crypto.subtle.digest('SHA-256',bytes)),b=>b.toString(16).padStart(2,'0')).join('')
 }
-export function hasActive(data){
-  return !!(data.memoSchedule?.sessions?.some(s=>s.status!=='ended')||
-    Object.values(data.days||{}).some(d=>d.activeRest||d.activeHourPlan||d.activeLecture))
+// A paused session is a resume point, not active time. Preserve it byte-for-byte
+// when every recorded interval is closed. Do not guess missing timestamps.
+export function syncBlockers(data){
+  const issues=[]
+  for(const s of data.memoSchedule?.sessions||[]){
+    if(s?.status==='ended')continue // Legacy ended records may have inferred end times.
+    const title=String(s?.title||'未命名计时'),start=s?.chunks?.at?.(-1)?.start
+    // Beijing user-day boundary is 04:00, i.e. UTC+4 for the day key.
+    const when=Number.isFinite(start)?new Date(start+4*3600000):null
+    const day=when&&Number.isFinite(when.getTime())?when.toISOString().slice(0,10):typeof s?.ref?.day==='string'?s.ref.day:''
+    const label=(day?day+' · ':'')+title
+    if(s?.status==='paused'&&Array.isArray(s.chunks)&&s.chunks.every(c=>c&&Number.isFinite(c.start)&&Number.isFinite(c.end)&&c.end>=c.start))continue
+    issues.push({label,reason:s?.status==='running'?'计时仍在运行，请暂停后同步':s?.status==='paused'?'暂停计时有未闭合或无效时段，请核对时间记录':'计时状态异常，请核对时间记录',day})
+  }
+  for(const [day,d] of Object.entries(data.days||{})){
+    for(const [key,name] of [['activeRest','休息'],['activeHourPlan','小时计划'],['activeLecture','听课计时']]){
+      if(d?.[key])issues.push({label:day+' · '+name,reason:'旧版活动记录仍未结束，请核对原记录',day})
+    }
+  }
+  return issues
 }
+export const hasActive=data=>syncBlockers(data).length>0
+export const hasPaused=data=>!!data.memoSchedule?.sessions?.some(s=>s.status==='paused')
 function refs(data){
   const ids=new Set()
   function visit(x,depth=0){
@@ -44,7 +63,7 @@ function refs(data){
 export function makeSnapshot(data,photos){
   const unknown=Object.keys(data).filter(k=>!cloudKeys.has(k)&&!internalKeys.has(k))
   if(unknown.length)throw Error('存在尚未审计的记录字段，已停止同步：'+unknown.join('、'))
-  if(hasActive(data))throw Error('请先结束全部计时、休息和小时计划，再同步')
+  if(hasActive(data))throw Error('有计时或旧版活动需要核对，暂停后再同步')
   const d=Object.fromEntries(Object.entries(clone(data)).filter(([k])=>cloudKeys.has(k)))
   d.settings=Object.fromEntries(Object.entries(d.settings||{}).filter(([k])=>settingKeys.has(k)))
   if(d.memoSchedule){delete d.memoSchedule.floatDismissed;delete d.memoSchedule.floatPausedSessionId}
@@ -57,7 +76,7 @@ export function validateSnapshot(doc){
   if(!object(doc)||Object.keys(doc).sort().join(',')!=='data,format,photos'||doc.format!==1||!object(doc.data)||!object(doc.photos))throw Error('同步数据结构不受支持')
   const d=doc.data
   if(d.version!==1||!object(d.days)||!object(d.settings)||!Array.isArray(d.ledger)||Object.keys(d).some(k=>!cloudKeys.has(k))||Object.keys(d.settings).some(k=>!settingKeys.has(k)))throw Error('同步数据版本或字段不受支持')
-  if(hasActive(d))throw Error('云端包含尚未结束的计时，暂不能恢复')
+  if(hasActive(d))throw Error('云端包含运行中的计时或异常未闭合时段，暂不能恢复')
   const required=refs(d)
   for(const id of required)if(typeof doc.photos[id]!=='string'||!photoPattern.test(doc.photos[id]))throw Error('同步数据缺少有效图片')
   for(const [id,p] of Object.entries(doc.photos))if(!required.has(id)||typeof p!=='string'||!photoPattern.test(p))throw Error('同步图片格式或引用异常')

@@ -59,8 +59,16 @@ def validate_snapshot(raw):
             raise ValueError("invalid number")
     visit(data)
     if refs != set(photos): raise ValueError("unreferenced photo")
-    if any(s.get("status") != "ended" for s in (data.get("memoSchedule") or {}).get("sessions", [])):
-        raise ValueError("active timer")
+    for session in (data.get("memoSchedule") or {}).get("sessions", []):
+        if session.get("status") == "ended":
+            continue
+        if session.get("status") != "paused" or not isinstance(session.get("chunks"), list):
+            raise ValueError("active or invalid timer")
+        for chunk in session["chunks"]:
+            start, end = chunk.get("start"), chunk.get("end")
+            if (type(start) not in (int,float) or type(end) not in (int,float) or
+                not math.isfinite(start) or not math.isfinite(end) or end < start):
+                raise ValueError("paused timer has unclosed or invalid interval")
     for day in data["days"].values():
         if not isinstance(day, dict) or any(day.get(k) for k in ("activeRest","activeHourPlan","activeLecture")):
             raise ValueError("active or invalid day")
@@ -154,14 +162,14 @@ class Handler(BaseHTTPRequestHandler):
              "Access-Control-Max-Age":"600"})
     def do_GET(self):
         if self.path == "/healthz":
-            if self.allowed(False): self.reply(200, {"ok":True})
+            if self.allowed(False): self.reply(200, {"ok":True,"pausedSessions":True})
             return
         if not self.allowed():
             return
         with closing(connect(self.server.db_path)) as db:
             if self.path == "/v1/state":
                 self.reply(200, {"protocol":1,"workspace":db.execute("SELECT id FROM workspace").fetchone()[0],
-                               "current":info(latest(db)),"maxBytes":SCHEMA["maxBytes"]})
+                               "current":info(latest(db)),"maxBytes":SCHEMA["maxBytes"],"pausedSessions":True})
             elif self.path == "/v1/history":
                 rows = db.execute("SELECT rev,sha,created,size FROM snapshots ORDER BY seq DESC").fetchall()
                 self.reply(200, {"history":[info(row) for row in rows]})

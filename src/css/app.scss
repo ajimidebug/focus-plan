@@ -763,3 +763,6 @@ body.framework-layout #view-settings .settings-actions .btn:focus-visible,
 .settings-sync-card #sync-endpoint { overflow-wrap:anywhere; }
 .settings-sync-card #sync-status[data-error="true"] { color:#b91c1c; font-weight:600; }
 .settings-sync-card .sync-history-row { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap; padding:6px 0; border-bottom:1px solid var(--line); }
+
+.settings-sync-card #sync-issue-list { padding-inline-start:20px; margin:8px 0 0; overflow-wrap:anywhere; }
+.settings-sync-card #sync-issue-list li { margin:8px 0; }

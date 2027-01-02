@@ -89,6 +89,21 @@ class SyncTest(unittest.TestCase):
         for bad in cases:
             self.assertEqual(self.put(bad)[0],400)
         self.assertIsNone(self.state()["current"])
+    def test_paused_sessions_preserve_closed_chunks(self):
+        self.assertTrue(json.loads(self.call("GET","/healthz",auth=False)[2])["pausedSessions"])
+        self.assertTrue(self.state()["pausedSessions"])
+        x=json.loads(payload())
+        session={"id":"paused","status":"paused","ref":{"kind":"queue","id":"q"},"chunks":[{"start":100,"end":200}]}
+        x["data"]["memoSchedule"]={"version":1,"items":[],"sessions":[session]}
+        raw=json.dumps(x,separators=(",",":")).encode()
+        status,_,out=self.put(raw);self.assertEqual(status,201)
+        rev=json.loads(out)["current"]["rev"]
+        self.assertEqual(self.call("GET","/v1/snapshot",headers={"If-Match":'"'+rev+'"'})[2],raw)
+        for kind,end in [("running",200),("paused",None),("paused",99),("paused",True)]:
+            session["status"]=kind;session["chunks"][0]["end"]=end
+            self.assertEqual(self.put(json.dumps(x).encode(),rev)[0],400)
+        self.assertEqual(self.state()["current"]["rev"],rev)
+
     def test_persistence_and_retention(self):
         self.put(payload())
         workspace=self.state()["workspace"]

@@ -67,6 +67,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await a.evaluate(async photo=>{
     const s=App.store,d=s.data();d.settings.aiKey='local-only-A';d.settings.theme='dark';
     d.queue.push({id:'sync-task-a',text:'同步测试任务',points:5,createdAt:'2026-12-29T00:00:00Z'});
+    d.memoSchedule.sessions.push({id:'sync-paused-a',itemId:null,ref:{kind:'queue',id:'sync-task-a'},title:'暂停同步任务',status:'paused',chunks:[{start:Date.now()-120000,end:Date.now()-60000}]});
     d.ledger.push({id:'sync-ledger-a',date:'2026-12-29',type:'earn-ideal',points:5,leisure:0,at:'2026-12-29T00:00:00Z'});
     d.memcards=[{id:'collection',name:'同步卡片',cards:[{id:'card',front:'test',back:'test',frontImgs:['sync-photo'],backImgs:[]}]}];
     await App.memcards.readyPhotos();await App.memcards.addSyncPhotos({'sync-photo':photo});
@@ -77,22 +78,31 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   async function status(p,re){await p.waitForFunction(pattern=>new RegExp(pattern).test(document.getElementById('sync-status').textContent),re.source,{timeout:15000});return p.locator('#sync-status').innerText()}
   await a.locator('#sync-token').fill('incorrect_token_abcdefghijklmnopqrstuvwxyz');await cmd(a,'test');await status(a,/不正确/);
   await a.locator('#sync-token').fill(token);await cmd(a,'test');await status(a,/连接与身份验证成功/);
+  await a.reload();await a.waitForFunction(()=>window.App?.app?.ready);await a.locator('#sync-token').waitFor({state:'visible'});assert.equal(await a.locator('#sync-token').inputValue(),token);
+  await a.evaluate(async()=>{const s=App.store.data().memoSchedule.sessions.find(x=>x.id==='sync-paused-a');s.status='running';s.chunks[0].end=null;await App.store.save()});
+  await cmd(a,'check');await status(a,/需要核对/);assert(await a.locator('#sync-issue-list').getByText('暂停同步任务',{exact:false}).isVisible());
+  await a.evaluate(async()=>{const s=App.store.data().memoSchedule.sessions.find(x=>x.id==='sync-paused-a');s.status='paused';s.chunks[0].end=s.chunks[0].start+60000;await App.store.save()});
+
   await cmd(a,'check');await status(a,/云端尚无记录/);
   await cmd(a,'upload');await status(a,/已确认云端保存/);
   const st=await (await fetch(api+'/v1/state',{headers:auth})).json(),raw=await (await fetch(api+'/v1/snapshot',{headers:{...auth,'If-Match':'"'+st.current.rev+'"'}})).text(),cloud=JSON.parse(raw);
-  assert(!raw.includes('local-only-A'));assert.equal(cloud.data.ledger[0].id,'sync-ledger-a');assert.equal(cloud.photos['sync-photo'],photo);
+  assert(!raw.includes('local-only-A'));assert(!raw.includes(token));assert.equal(cloud.data.memoSchedule.sessions.find(x=>x.id==='sync-paused-a').status,'paused');assert.equal(cloud.data.ledger[0].id,'sync-ledger-a');assert.equal(cloud.photos['sync-photo'],photo);
   await b.locator('#sync-token').fill(token);await cmd(b,'check');await status(b,/首次连接/);
   await cmd(b,'download');await b.waitForFunction(()=>window.App?.app?.ready&&window.App.store.data().ledger.some(x=>x.id==='sync-ledger-a'),null,{timeout:30000});
   await b.locator('#sync-token').waitFor({state:'visible'});await status(b,/云端记录已应用/);
   const restored=await b.evaluate(async()=>({ledger:App.store.data().ledger.map(x=>x.id),queue:App.store.data().queue.map(x=>x.id),key:App.store.settings().aiKey,theme:App.store.settings().theme,photo:App.memcards.allPhotos()['sync-photo'],backup:JSON.parse(await App.store.syncRead('recovery')).data.ledger.map(x=>x.id)}));
   assert(restored.ledger.includes('sync-ledger-a'));assert(restored.queue.includes('sync-task-a'));assert.equal(restored.key,'local-only-B');assert.equal(restored.theme,'ocean');assert.equal(restored.photo,photo);assert(restored.backup.includes('local-b-original'));
-  assert.equal(await b.locator('#sync-token').inputValue(),'');
+  assert.equal(await b.locator('#sync-token').inputValue(),token);
+  assert.equal(await b.evaluate(()=>App.store.data().memoSchedule.sessions.find(x=>x.id==='sync-paused-a').status),'paused');
+  await cmd(b,'forget');await status(b,/已忘记/);assert.equal(await b.locator('#sync-token').inputValue(),'');
+  await b.reload();await b.waitForFunction(()=>window.App?.app?.ready);await b.locator('#sync-token').waitFor({state:'visible'});assert.equal(await b.locator('#sync-token').inputValue(),'');
+
   await b.goto(base+'/recovery.html');
   const recoveryPromise=b.waitForEvent('download');
   await b.locator('#export-sync-recovery').click();
   const recoveryFile=await recoveryPromise;
   const recovery=JSON.parse(fs.readFileSync(await recoveryFile.path(),'utf8'));
-  assert(recovery.data.ledger.some(x=>x.id==='local-b-original'));
+  assert(recovery.data.ledger.some(x=>x.id==='local-b-original'));assert(!JSON.stringify(recovery).includes(token));
   await b.goto(base+'/#/settings');await b.waitForFunction(()=>window.App?.app?.ready);
   await b.locator('#sync-token').waitFor({state:'visible'});
   await b.locator('#sync-token').fill(token);await cmd(b,'check');await status(b,/本机与云端记录一致/);

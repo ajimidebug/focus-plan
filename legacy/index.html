@@ -311,8 +311,10 @@
         <div id="sync-configured" hidden>
           <label class="sync-label" for="sync-token">服务器访问令牌</label>
           <input id="sync-token" class="sync-token" type="password" autocomplete="off" autocapitalize="off" spellcheck="false" placeholder="输入访问令牌">
+          <p id="sync-credential-status" class="hint"></p>
           <div class="settings-actions sync-actions">
             <button class="btn" type="button" data-sync-command="test">测试连接</button>
+            <button class="btn" type="button" data-sync-command="forget">忘记令牌</button>
             <button class="btn btn-primary" type="button" data-sync-command="check">检查同步</button>
           </div>
           <div id="sync-summary" class="sync-preview" hidden>
@@ -328,6 +330,7 @@
           <div id="sync-history"></div>
         </div>
         <p id="sync-status" class="hint" role="status" aria-live="polite"></p>
+        <div id="sync-issues" class="sync-preview" hidden><strong>需要核对的记录</strong><ul id="sync-issue-list"></ul></div>
         <button id="sync-recovery" class="btn" type="button" data-sync-command="recovery" hidden>下载同步前本机备份</button>
       </section>
       <div class="card" data-settings-card="data">

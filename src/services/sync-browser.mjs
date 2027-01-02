@@ -1,19 +1,24 @@
-import {makeSnapshot,validateSnapshot,mergeLocalSettings,stable,hash,bytes,describe,hasActive,validMeta,maxBytes,historyLimit} from './sync-core.mjs'
+import {makeSnapshot,validateSnapshot,mergeLocalSettings,stable,hash,bytes,describe,syncBlockers,hasPaused,validMeta,maxBytes,historyLimit} from './sync-core.mjs'
 import {planSnapshotSync} from './sync-plan.mjs'
+import {rememberedToken,rememberToken,forgetToken,validToken} from './sync-credential.mjs'
 const A=()=>window.App
 export const isSyncPreview=()=>document.querySelector('meta[name="focus-sync-preview"]')?.content==='1'
 export const validSyncPreviewLocation=()=>location.protocol==='https:'&&/^\d{1,3}(?:\.\d{1,3}){3}$/.test(location.hostname)&&location.pathname.startsWith('/client-test/')
 const origin=()=>isSyncPreview()?(validSyncPreviewLocation()?location.origin:''):(document.querySelector('meta[name="focus-sync-origin"]')?.getAttribute('content')||'')
-const validToken=t=>/^[A-Za-z0-9_-]{32,256}$/.test(t)
 const byteLabel=n=>n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'
 const summary=d=>'日记录 '+d.days+' · 积分流水 '+d.ledger+' · 图片 '+d.photos
 const stampLabel=t=>new Date(t).toLocaleString('zh-CN',{hour12:false})
 const errText=e=>e instanceof Error?e.message:'同步操作失败'
-function legacyTimer(){
-  try{const s=JSON.parse(localStorage.getItem('focusPlan.timer.v1')||'null');return !!(s?.t||s?.cd||A().tasks?.getTimer?.())}catch{return true}
+function legacyIssues(){
+  try{
+    const s=JSON.parse(localStorage.getItem('focusPlan.timer.v1')||'null'),live=A().tasks?.getTimer?.()
+    return [live||s?.t,s?.cd].filter(Boolean).map(t=>({label:String(t.taskText||t.planContent||t.text||'旧版计时'),reason:'旧版计时快照仍存在，请在旧计时入口确认；不会自动清除'}))
+  }catch{return [{label:'旧版计时快照',reason:'无法读取旧版计时状态，请先备份并核对'}]}
 }
+function idleIssues(data){return [...syncBlockers(data),...legacyIssues()]}
 function assertIdle(data){
-  if(hasActive(data)||legacyTimer())throw Error('请先结束全部计时、休息和小时计划，再同步')
+  const issues=idleIssues(data)
+  if(issues.length){const e=Error('有 '+issues.length+' 条运行中或异常的记录需要核对。正常暂停的计时可以同步。');e.syncIssues=issues;throw e}
 }
 function assertCanCapture(){
   const a=A()
@@ -107,15 +112,35 @@ export function installSyncSettings(){
   const el=id=>card.querySelector('#'+id)
   const input=el('sync-token'),status=el('sync-status'),details=el('sync-summary'),cloud=el('sync-cloud'),local=el('sync-local'),last=el('sync-last')
   const controls=Array.from(card.querySelectorAll('[data-sync-command]'))
-  const history=el('sync-history')
+  const history=el('sync-history'),issuesPanel=el('sync-issues'),issueList=el('sync-issue-list'),credentialStatus=el('sync-credential-status')
   let preview=null,busy=false,disposed=false
   const setMessage=(text,error=false)=>{status.textContent=text;status.dataset.error=String(error)}
   const token=()=>input.value.trim()
+  const savedToken=()=>{try{return rememberedToken(localStorage,origin())}catch{return ''}}
+  function credentialHint(){credentialStatus.textContent=savedToken()?'已在此设备记住令牌；可随时忘记。':'首次验证成功后记住令牌，仅保存在此设备。'}
+  function saveCredential(){
+    try{rememberToken(localStorage,origin(),token())}catch{}
+    credentialHint()
+  }
+  function showIssues(rows=[]){
+    issueList.replaceChildren()
+    for(const row of rows){
+      const li=document.createElement('li'),name=document.createElement('strong'),desc=document.createElement('span')
+      name.textContent=row.label;desc.textContent=' — '+row.reason;li.append(name,desc)
+      if(row.day&&/^\d{4}-\d{2}-\d{2}$/.test(row.day)){
+        const b=document.createElement('button');b.type='button';b.className='btn btn-small';b.textContent='查看当天时间轴';b.onclick=()=>A().memoSchedule.open({day:row.day});li.append(' ',b)
+      }
+      issueList.append(li)
+    }
+    issuesPanel.hidden=!rows.length
+  }
+  async function authenticatedState(){const remote=await state(token());saveCredential();return remote}
   function refreshButtons(){
     for(const b of controls){
       const cmd=b.dataset.syncCommand
       let enabled=!!origin()&&validToken(token())&&!busy
       if(cmd==='recovery')enabled=!busy
+      if(cmd==='forget')enabled=!busy&&!!(token()||savedToken())
       if(cmd==='upload')enabled=enabled&&!!preview&&['initial-choice','upload','conflict'].includes(preview.action)
       if(cmd==='download')enabled=enabled&&!!preview?.remote.current&&['initial-choice','download','conflict'].includes(preview.action)
       if(cmd==='export')enabled=enabled&&!!preview?.remote.current
@@ -132,7 +157,8 @@ export function installSyncSettings(){
   }
   function clearPreview(){preview=null;details.hidden=true;history.replaceChildren();refreshButtons()}
   async function check(){
-    const remote=await state(token()), localSnapshot=await capture()
+    const remote=await authenticatedState(), localSnapshot=await capture()
+    if(hasPaused(localSnapshot.doc.data)&&remote.pausedSessions!==true)throw Error('服务器尚未支持暂停计时同步，请先升级同步服务')
     const saved=await A().store.syncRead('base'),base=saved?.origin===origin()&&saved.workspace===remote.workspace?saved:null
     let action=planSnapshotSync({local:localSnapshot.sha,remote:remote.current?.rev||null,base:base?{local:base.local,remote:base.remote}:null}).action
     if(remote.current?.sha===localSnapshot.sha){
@@ -150,7 +176,8 @@ export function installSyncSettings(){
     if(!preview)throw Error('请先检查同步状态')
     const now=await capture()
     if(now.sha!==preview.local.sha)throw Error('检查后本机记录发生变化，请重新检查')
-    const remote=await state(token())
+    const remote=await authenticatedState()
+    if(hasPaused(now.doc.data)&&remote.pausedSessions!==true)throw Error('服务器尚未支持暂停计时同步，请先升级同步服务')
     if(remote.workspace!==preview.remote.workspace||remote.current?.rev!==preview.remote.current?.rev)throw Error('检查后云端已改变，请重新检查')
     return {now,remote}
   }
@@ -188,6 +215,7 @@ export function installSyncSettings(){
   async function listHistory(){
     const r=JSON.parse((await request(token(),'/v1/history')).text)
     if(!Array.isArray(r.history)||r.history.some(x=>!validMeta(x)))throw Error('云端历史格式异常')
+    saveCredential()
     history.replaceChildren()
     for(const meta of r.history){
       const line=document.createElement('div'),b=document.createElement('button')
@@ -201,12 +229,18 @@ export function installSyncSettings(){
   async function run(fn){
     if(busy||disposed)return
     busy=true;refreshButtons()
-    try{await fn()}catch(e){clearPreview();setMessage(errText(e),true)}
+    showIssues()
+    try{await fn()}catch(e){clearPreview();showIssues(e?.syncIssues||[]);setMessage(errText(e),true)}
     finally{busy=false;refreshButtons()}
   }
   function onClick(e){
     const cmd=e.target.closest?.('[data-sync-command]')?.dataset.syncCommand
-    if(cmd==='test')void run(async()=>{await state(token());clearPreview();setMessage('连接与身份验证成功；未传输记录。')})
+    if(cmd==='test')void run(async()=>{await authenticatedState();clearPreview();setMessage('连接与身份验证成功；未传输记录。')})
+    if(cmd==='forget'&&!busy){
+      let ok=false;try{ok=forgetToken(localStorage,origin())}catch{}
+      input.value='';clearPreview();credentialHint()
+      setMessage(ok?'已忘记本机令牌；服务器令牌未更换。':'无法清除本机已保存的令牌，请核对浏览器存储。',!ok)
+    }
     if(cmd==='check')void run(check)
     if(cmd==='upload')void run(upload)
     if(cmd==='download')void run(applyDownload)
@@ -214,13 +248,14 @@ export function installSyncSettings(){
     if(cmd==='history')void run(listHistory)
     if(cmd==='recovery')void run(async()=>{const v=await A().store.syncRead('recovery');if(typeof v!=='string')throw Error('尚无同步前备份');download(v,'focus-plan-before-sync.json');setMessage('已发起本机恢复备份下载。')})
   }
-  function onInput(){clearPreview();setMessage(origin()?'访问令牌仅在本次打开应用期间使用。':'尚未配置可信的 HTTPS 同步服务。')}
+  function onInput(){clearPreview();showIssues();setMessage(origin()?'验证成功后会在本机记住此令牌。':'尚未配置可信的 HTTPS 同步服务。')}
   el('sync-endpoint').textContent=origin()||'待配置 HTTPS'
   el('sync-configured').hidden=!origin()
   el('sync-unconfigured').hidden=!!origin()
   el('sync-manual-state').textContent=origin()?'手动同步 · 本地优先':'仅本机保存'
+  input.value=savedToken();credentialHint()
   card.addEventListener('click',onClick);input.addEventListener('input',onInput)
-  setMessage(bootMessage||(origin()?'输入访问令牌后检查同步；不会自动上传或覆盖。':'尚未配置可信的 HTTPS 同步服务。'),!!bootMessage&&!bootSuccess)
+  setMessage(bootMessage||(origin()?(savedToken()?'已记住本机令牌，可直接检查同步。':'首次输入令牌并验证；之后无需重复输入。'):'尚未配置可信的 HTTPS 同步服务。'),!!bootMessage&&!bootSuccess)
   void recent();refreshButtons()
   return ()=>{disposed=true;card.removeEventListener('click',onClick);input.removeEventListener('input',onInput);input.value=''}
 }

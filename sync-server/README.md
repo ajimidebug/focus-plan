@@ -112,3 +112,8 @@ npm run verify  # 重建默认、未连接的候选；不要发布 loopback 测�
 将验证后的预览静态包解包至 sync-server/client-preview-assets/。经授权运行 bash client-preview.sh enable。短暂重建 sync/proxy 容器，仅用本地镜像，原数据卷 focus-plan-sync_data 不挂载，使用独立 focus-plan-sync_preview-data，来源限制改为预览 HTTPS IP。原正式令牌、证书、续签服务、端口及现有其他服务均不变。预览单独生成权限 600 的 proxy-runtime/.preview-token，仅由用户在自己的服务器终端查看并输入测试页；不要回显到聊天。预览期间不重新运行 install。
 
 联调完成运行 bash client-preview.sh disable，恢复原 TLS、原数据卷、原来源限制，测试卷保留，不自动删除任何数据。正式发布需另行批准。
+
+### 175.28.1 暂停计时兼容升级（原令牌保留）
+
+正式预览已关闭且原 HTTPS 离线服务正常时，将仓库更新到经验证的 175.28.1 提交（保留 .env 与 proxy-runtime），运行 `bash upgrade-paused.sh`。
+该脚本使用当前运行的本地 sync 镜像作为基础，不拉取镜像、不安装依赖；检查原卷及工作区，构建并测试候选，仅将 sync 容器重新创建。升级前使用 SQLite 在线备份，在原保护卷保留备份文件；原令牌、原数据、证书、续签、代理、其他服务和端口不动。HTTPS 健康接口出现 `pausedSessions:true` 才算成功，失败回滚原镜像。旧客户端仍可读取服务状态，但不能应用含暂停记录的快照，其他设备须更新客户端后再同步。不得把暂停记录强行转换为已结束来绕开验证。
