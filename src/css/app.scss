@@ -767,24 +767,27 @@ body.framework-layout #view-settings .settings-actions .btn:focus-visible,
 .settings-sync-card #sync-issue-list { padding-inline-start:20px; margin:8px 0 0; overflow-wrap:anywhere; }
 .settings-sync-card #sync-issue-list li { margin:8px 0; }
 
-/* 175.29: a wide work surface, not a stretched phone layout.
-   Keep the existing DOM, navigation, task order and narrow-screen behavior. */
-@media (min-width:1180px) and (min-height:620px) {
+/* 175.29.1: desktop input capability lowers the width/height threshold.
+   CSS pixels shrink with display scaling and browser zoom, so the earlier
+   1180×620 gate excluded many laptops. Keep touch-only/narrow views safe. */
+@media (min-width:860px) and (min-height:450px) and (any-hover:hover) and (any-pointer:fine),
+       (min-width:1180px) and (min-height:620px) {
   body.framework-layout {
     --wide-content:1680px;
-    --wide-gap:16px;
+    --wide-gap:clamp(10px,1.2vw,16px);
+    --wide-padding:clamp(12px,1.6vw,24px);
   }
   body.framework-layout :is(.shell-toolbar,.shell-save-status,.shell-stats.legacy-host) {
     max-width:var(--wide-content)!important;
-    padding-inline:24px;
+    padding-inline:var(--wide-padding);
   }
   body.framework-layout:is([data-view='tasks'],[data-view='memo-timeaxis']) .legacy-host main {
     max-width:var(--wide-content)!important;
-    padding:18px 24px 32px!important;
+    padding:18px var(--wide-padding) 32px!important;
   }
   body.framework-layout .legacy-host #mw-today:not([hidden]) {
     display:grid;
-    grid-template-columns:minmax(320px,29%) minmax(0,1fr);
+    grid-template-columns:minmax(240px,29%) minmax(0,1fr);
     align-items:start;
     gap:var(--wide-gap);
   }
@@ -808,7 +811,7 @@ body.framework-layout #view-settings .settings-actions .btn:focus-visible,
   /* Deadlines and Gantt need every date column; leave them full-width. */
   body.framework-layout .legacy-host #memo-schedule-panel:not([hidden]) {
     display:grid;
-    grid-template-columns:minmax(0,1fr) clamp(310px,30%,440px);
+    grid-template-columns:minmax(0,1fr) clamp(250px,30%,440px);
     grid-template-areas:
       "heading heading"
       "explain explain"

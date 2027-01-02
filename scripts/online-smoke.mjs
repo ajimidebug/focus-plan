@@ -40,12 +40,12 @@ try{
   assert.equal(await page.locator('#sync-token').inputValue(),'');
  }
  if(process.env.CHECK_WIDE_LAYOUT==='1'){
-  await page.setViewportSize({width:1440,height:900});
+  await page.setViewportSize({width:1024,height:768});
   await page.evaluate(()=>App.app.switchView('tasks'));
   await page.locator('.framework-overview').waitFor();
-  assert(await page.evaluate(()=>{const a=document.querySelector('.mw-exec-board').getBoundingClientRect(),b=document.querySelector('[data-framework-overview]').getBoundingClientRect();return a.right<=b.x+1&&Math.abs(a.y-b.y)<=2&&b.width>a.width;}),'desktop task dashboard');
+  assert(await page.evaluate(()=>{const a=document.querySelector('.mw-exec-board').getBoundingClientRect(),b=document.querySelector('[data-framework-overview]').getBoundingClientRect();return a.right<=b.x+1&&Math.abs(a.y-b.y)<=2&&b.width>a.width;}),'desktop task dashboard at 1024 CSS pixels');
   await page.evaluate(()=>App.app.switchView('timeline'));await page.locator('.schedule-chart').waitFor();
-  assert(await page.evaluate(()=>{const a=document.querySelector('.schedule-chart').getBoundingClientRect(),b=document.querySelector('.schedule-cards').getBoundingClientRect();return a.right<=b.x+1&&a.width>b.width;}),'desktop timeline record panel');
+  assert(await page.evaluate(()=>{const a=document.querySelector('.schedule-chart').getBoundingClientRect(),b=document.querySelector('.schedule-cards').getBoundingClientRect();return a.right<=b.x+1&&a.width>b.width;}),'desktop timeline record panel at 1024 CSS pixels');
   await page.setViewportSize({width:390,height:844});
   await page.evaluate(()=>App.app.switchView('tasks'));await page.locator('.framework-overview').waitFor();
   assert(await page.evaluate(()=>{const a=document.querySelector('.mw-exec-board').getBoundingClientRect(),b=document.querySelector('[data-framework-overview]').getBoundingClientRect();return a.bottom<=b.y+1&&document.documentElement.scrollWidth<=innerWidth+1;}),'narrow task fallback');

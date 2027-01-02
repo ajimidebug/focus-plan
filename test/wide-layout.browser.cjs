@@ -71,12 +71,31 @@ const server=http.createServer((req,res)=>{
   assert(await page.locator('#sync-token').isVisible());await bounds();
   await page.screenshot({path:'test-results/wide-settings-1920.png'});
   await page.evaluate(()=>App.app.switchView('memo'));const height=await page.locator('#memo-editor').evaluate(e=>e.clientHeight);assert(height>=450,'desktop editor provides vertical room');
-  await resize(1024,768);await tasks(false);await timeline(false);
-  await resize(1366,500);await tasks(false);await timeline(false);
+  // Desktop display scaling, split windows and short laptop windows.
+  assert(await page.evaluate(()=>matchMedia('(any-hover:hover) and (any-pointer:fine)').matches),'desktop input capabilities');
+  await resize(1024,768);await tasks(true);await timeline(true);
+  await page.screenshot({path:'test-results/wide-timeline-1024.png'});
+  await resize(900,540);await tasks(true);await timeline(true);
+  await resize(1366,500);await tasks(true);await timeline(true);
+  await resize(800,600);await tasks(false);await timeline(false);
+  await resize(1366,420);await tasks(false);await timeline(false);
   await resize(390,844);await tasks(false);await timeline(false);
   await page.screenshot({path:'test-results/narrow-timeline-390.png'});
   const after=await page.evaluate(()=>({ledger:JSON.stringify(App.store.data().ledger),session:JSON.stringify(App.store.data().memoSchedule.sessions.find(s=>s.id==='wide-session'))}));
   assert.deepEqual(after,initial,'layout and navigation do not change ledger or session');assert.deepEqual(errors,[]);
-  await context.close();console.log('Wide tasks, timeline, settings and writing layout; narrow/short fallback, resize and data preservation passed.');
+  await context.close();
+  // The same 1024×768 viewport should remain compact on a touch-only tablet.
+  const touch=await browser.newContext({viewport:{width:1024,height:768},isMobile:true,hasTouch:true,timezoneId:'Asia/Shanghai',serviceWorkers:'block'});
+  const tablet=await touch.newPage();const tabletErrors=[];tablet.on('pageerror',e=>tabletErrors.push(e.message));
+  await tablet.goto('http://127.0.0.1:'+server.address().port+'/#/tasks');
+  await tablet.waitForFunction(()=>window.App?.app?.ready&&document.querySelector('.framework-overview'));
+  assert.equal(await tablet.evaluate(()=>matchMedia('(any-hover:hover) and (any-pointer:fine)').matches),false,'touch-only tablet');
+  assert(await tablet.evaluate(()=>{const a=document.querySelector('.mw-exec-board').getBoundingClientRect(),b=document.querySelector('[data-framework-overview]').getBoundingClientRect();return a.bottom<=b.y+1&&document.documentElement.scrollWidth<=innerWidth+1;}),'touch tablet keeps stacked task layout');
+  await tablet.evaluate(()=>App.app.switchView('timeline'));await tablet.locator('.schedule-chart').waitFor();
+  assert(await tablet.evaluate(()=>{const a=document.querySelector('.schedule-chart').getBoundingClientRect(),b=document.querySelector('.schedule-cards').getBoundingClientRect();return a.bottom<=b.y+1&&document.documentElement.scrollWidth<=innerWidth+1;}),'touch tablet keeps stacked timeline layout');
+  await tablet.setViewportSize({width:932,height:430});await tablet.evaluate(()=>App.app.switchView('tasks'));await tablet.locator('.framework-overview').waitFor();
+  assert(await tablet.evaluate(()=>{const a=document.querySelector('.mw-exec-board').getBoundingClientRect(),b=document.querySelector('[data-framework-overview]').getBoundingClientRect();return a.bottom<=b.y+1&&document.documentElement.scrollWidth<=innerWidth+1;}),'short touch landscape remains compact');
+  assert.deepEqual(tabletErrors,[]);await touch.close();
+  console.log('Wide layouts, desktop zoom/small windows, touch tablet and phone fallback, data preservation passed.');
  }finally{await browser?.close();await new Promise(r=>server.close(r));}
 })().catch(e=>{console.error(e);process.exitCode=1});
