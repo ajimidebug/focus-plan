@@ -5,6 +5,7 @@
   if (!window.__MEMO_MODE) return;
   const nav = window.App?.framework ? document.querySelector('.app-bottom-nav') : document.getElementById('mobile-nav');
   if (!nav) return;
+  const header = window.App?.framework ? document.querySelector('.app-topbar') : null;
   let frame = 0;
   const viewport = window.visualViewport;
   function layout() {
@@ -17,6 +18,7 @@
       document.documentElement.style.setProperty('--app-visible-height', (normalScale && viewport ? viewport.height : window.innerHeight) + 'px');
       document.documentElement.style.setProperty('--app-visible-top', (normalScale && viewport ? viewport.offsetTop : 0) + 'px');
       const height = nav.getBoundingClientRect().height;
+      if (header) document.body.style.setProperty('--wide-header-height', Math.ceil(header.getBoundingClientRect().height) + 'px');
       document.body.style.setProperty('--app-nav-room', height + inset + 16 + 'px');
       // Repair stale horizontal offsets after a resize / an old version update.
       // Local component scrollers are intentionally unaffected.
@@ -27,6 +29,6 @@
   viewport?.addEventListener('scroll', layout, { passive: true });
   window.addEventListener('resize', layout, { passive: true });
   window.addEventListener('pageshow', layout, { passive: true });
-  if (window.ResizeObserver) new ResizeObserver(layout).observe(nav);
+  if (window.ResizeObserver) { const observer = new ResizeObserver(layout); observer.observe(nav); if(header) observer.observe(header); }
   layout();
 })();

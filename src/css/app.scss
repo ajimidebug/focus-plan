@@ -766,3 +766,95 @@ body.framework-layout #view-settings .settings-actions .btn:focus-visible,
 
 .settings-sync-card #sync-issue-list { padding-inline-start:20px; margin:8px 0 0; overflow-wrap:anywhere; }
 .settings-sync-card #sync-issue-list li { margin:8px 0; }
+
+/* 175.29: a wide work surface, not a stretched phone layout.
+   Keep the existing DOM, navigation, task order and narrow-screen behavior. */
+@media (min-width:1180px) and (min-height:620px) {
+  body.framework-layout {
+    --wide-content:1680px;
+    --wide-gap:16px;
+  }
+  body.framework-layout :is(.shell-toolbar,.shell-save-status,.shell-stats.legacy-host) {
+    max-width:var(--wide-content)!important;
+    padding-inline:24px;
+  }
+  body.framework-layout:is([data-view='tasks'],[data-view='memo-timeaxis']) .legacy-host main {
+    max-width:var(--wide-content)!important;
+    padding:18px 24px 32px!important;
+  }
+  body.framework-layout .legacy-host #mw-today:not([hidden]) {
+    display:grid;
+    grid-template-columns:minmax(320px,29%) minmax(0,1fr);
+    align-items:start;
+    gap:var(--wide-gap);
+  }
+  .legacy-host #mw-today > * { grid-column:1/-1;min-width:0; }
+  .legacy-host #mw-today > .mw-exec-board {
+    grid-column:1;grid-row:1;margin:0;padding:12px;
+  }
+  .legacy-host #mw-today > [data-framework-overview] { grid-column:2;grid-row:1; }
+  body.framework-layout .legacy-host #mw-today .framework-overview {
+    margin:0;padding:12px;
+  }
+  body.framework-layout .legacy-host #mw-today .framework-columns { gap:10px!important; }
+  body.framework-layout .legacy-host #mw-today .framework-columns .cal-col { padding:8px!important; }
+  .legacy-host #mw-today .overview-task { padding:8px; }
+  .legacy-host #mw-today .overview-task .ov-task-name { font-size:14px; }
+  .legacy-host #mw-today .mw-exec-open .mw-exec-info strong { font-size:13px; }
+  .legacy-host #mw-today .mw-exec-head { gap:6px; }
+  .legacy-host #mw-today .mw-exec-head h2 { flex-basis:100%; }
+  .legacy-host #mw-today .mw-exec-column { min-width:0; }
+  .legacy-host #mw-today > :is(.mw-deadlines,.memo-gantt,.mw-inline-waiting) { margin:0; }
+  /* Deadlines and Gantt need every date column; leave them full-width. */
+  body.framework-layout .legacy-host #memo-schedule-panel:not([hidden]) {
+    display:grid;
+    grid-template-columns:minmax(0,1fr) clamp(310px,30%,440px);
+    grid-template-areas:
+      "heading heading"
+      "explain explain"
+      "toolbar toolbar"
+      "chart records"
+      "controls records"
+      "filters records"
+      "retry records";
+    gap:12px var(--wide-gap);
+    align-items:start;
+    min-width:0;
+  }
+  #memo-schedule-panel > * { min-width:0;max-width:100%; }
+  #memo-schedule-panel > .schedule-header { grid-area:heading; }
+  #memo-schedule-panel > .schedule-explanation { grid-area:explain;margin:0; }
+  #memo-schedule-panel > .schedule-toolbar {
+    grid-area:toolbar;display:flex;flex-wrap:wrap;gap:8px;margin:0;
+  }
+  #memo-schedule-panel > .schedule-toolbar > * { width:auto; }
+  #memo-schedule-panel > .schedule-chart { grid-area:chart; }
+  #memo-schedule-panel > .schedule-display-controls { grid-area:controls;margin:0; }
+  #memo-schedule-panel > .schedule-filters { grid-area:filters; }
+  #memo-schedule-panel > #schedule-retry { grid-area:retry;justify-self:start; }
+  #memo-schedule-panel > .schedule-cards {
+    grid-area:records;
+    align-self:start;
+    position:sticky;
+    top:calc(var(--wide-header-height,140px) + 12px);
+    max-height:calc(100dvh - var(--wide-header-height,140px) - var(--app-nav-room,80px) - 16px);
+    overflow:auto;overscroll-behavior-y:contain;scrollbar-gutter:stable;
+    margin:0;padding:12px;
+    border:1px solid var(--line);border-radius:var(--radius);
+    background:var(--card);
+  }
+  #memo-schedule-panel .schedule-cards:focus-visible { outline:2px solid var(--primary);outline-offset:2px; }
+  #memo-schedule-panel .schedule-cards :is(.schedule-card,.memo-queue-row) { overflow-wrap:anywhere; }
+  /* Keep long-form writing centered and give it more usable vertical room. */
+  body.framework-layout[data-view='memo'] .legacy-host main { max-width:1040px!important; }
+  body.framework-layout .legacy-host #memo-editor { height:clamp(300px,54dvh,760px);max-height:70dvh; }
+  body.framework-layout[data-view='settings'] .legacy-host main { max-width:1280px!important; }
+  body.framework-layout #view-settings.active {
+    display:grid;grid-template-columns:repeat(2,minmax(0,1fr));
+    gap:var(--wide-gap);align-items:start;
+  }
+  body.framework-layout #view-settings > :is(.settings-center-nav,.settings-rule-card,#flow-settings,#memo-currency-panel) {
+    grid-column:1/-1;
+  }
+  body.framework-layout #view-settings > .card { min-width:0;overflow-wrap:anywhere; }
+}

@@ -4,7 +4,8 @@
     "framework.browser.cjs",
     "points-account.browser.cjs",
     "interaction-1732.browser.cjs",
-    "interaction-1742.browser.cjs"
+    "interaction-1742.browser.cjs",
+    "wide-layout.browser.cjs"
   ],
   "B": [
     "interaction-1733.browser.cjs",
