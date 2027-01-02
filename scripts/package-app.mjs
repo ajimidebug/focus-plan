@@ -28,6 +28,9 @@ for(const asset of previous.assets){
 const entry=path.join(out,'index.html');
 let entryHTML=readFileSync(entry,'utf8').replace(/window\.__RELEASE\s*=\s*'[^']*'/,"window.__RELEASE = '"+version+"'");
 const configured=process.env.FOCUS_SYNC_ORIGIN;
+const preview=process.env.FOCUS_SYNC_PREVIEW==='1';
+if(preview&&configured)throw Error('Isolated preview cannot target an external sync origin');
+if(preview)entryHTML=entryHTML.replace('</head>','<meta name="focus-sync-preview" content="1">\n</head>');
 if(configured){
   const url=new URL(configured);
   const loopback=process.env.FOCUS_SYNC_TEST==='1'&&url.protocol==='http:'&&['127.0.0.1','localhost'].includes(url.hostname);

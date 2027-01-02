@@ -25,3 +25,6 @@ sync-server/*.sqlite3*
 
 # Generated HTTPS configuration and deployment lock
 sync-server/proxy-runtime/
+
+# Disposable preview assets
+sync-server/client-preview-assets/

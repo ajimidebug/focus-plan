@@ -24,6 +24,8 @@ export function verifyRelease(directory, expected = {}) {
   for (const f of ['index.html', 'legacy-core.js', 'recovery.html', 'recovery.js', metadata.rollback]) assert(seen.has(f), 'Missing ' + f);
   const entryHTML=read('index.html').toString();
   assert(entryHTML.includes("window.__RELEASE = '"+metadata.id+"'"),'HTML version mismatch');
+  const preview=entryHTML.includes('<meta name="focus-sync-preview" content="1">');
+  assert.equal(preview,expected.preview===true,'Test-only preview must never be published as a release');
   const syncOrigin=entryHTML.match(/<meta name="focus-sync-origin" content="([^"]+)">/)?.[1];
   if(syncOrigin){
     const url=new URL(syncOrigin);

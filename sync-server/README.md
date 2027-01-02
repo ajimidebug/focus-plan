@@ -104,3 +104,11 @@ npm run verify  # 重建默认、未连接的候选；不要发布 loopback 测�
 ```
 
 只有显式测试标志允许 loopback HTTP。浏览器测试使用两个隔离的数据存储与临时 SQLite 数据库。若测试环境没有 Playwright 浏览器，可用 `FOCUS_CHROMIUM=/path/to/chromium` 指定兼容 Chromium；不要混同正式 Playwright CI 验证。
+
+## 独立客户端联调（仅测试）
+
+预览构建：FOCUS_SYNC_PREVIEW=1 npm run build。独立 HTTPS IP 页面 /client-test/ 只连接自己的网站 origin，禁止在正式 GitHub Pages origin 初始化。常规 release 验证拒绝预览构建。只使用测试记录，禁止导入真实备份。
+
+将验证后的预览静态包解包至 sync-server/client-preview-assets/。经授权运行 bash client-preview.sh enable。短暂重建 sync/proxy 容器，仅用本地镜像，原数据卷 focus-plan-sync_data 不挂载，使用独立 focus-plan-sync_preview-data，来源限制改为预览 HTTPS IP。原令牌、证书、续签服务、端口及现有其他服务均不变。预览期间不重新运行 install。
+
+联调完成运行 bash client-preview.sh disable，恢复原 TLS、原数据卷、原来源限制，测试卷保留，不自动删除任何数据。正式发布需另行批准。

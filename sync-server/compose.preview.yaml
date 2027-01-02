@@ -1,0 +1,12 @@
+# Temporary test deployment; /data is replaced, the original volume is untouched.
+services:
+  sync:
+    environment:
+      FOCUS_SYNC_ORIGINS: "${FOCUS_SYNC_PREVIEW_ORIGIN:?set by client-preview.sh}"
+    volumes:
+      - preview-data:/data
+  proxy:
+    volumes:
+      - ./client-preview-assets:/usr/share/nginx/html/client-test:ro
+volumes:
+  preview-data:

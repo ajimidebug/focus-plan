@@ -4,6 +4,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useScreen } from './stores/screen'
 import { installFramework, startLegacy } from './services/framework'
 import legacyHTML from './legacy-template.html?raw'
+import { isSyncPreview, validSyncPreviewLocation } from './services/sync-browser.mjs'
 import { views } from './router'
 import { installSettingsCenter, selectSettingsSection, type SettingsSection } from './services/settings-center'
 
@@ -24,7 +25,8 @@ const groups: {name:string,items:MenuItem[]}[] = [
 ]
 const names=Object.fromEntries([...primary,...groups.flatMap(g=>g.items)].filter((i:MenuItem)=>i.view).map((x:MenuItem)=>[x.view!,x.name]))
 const updateReady=ref(false)
-const syncConfigured=!!document.querySelector('meta[name="focus-sync-origin"]')
+const syncPreview=isSyncPreview()
+const syncConfigured=syncPreview?validSyncPreviewLocation():!!document.querySelector('meta[name="focus-sync-origin"]')
 let disposeSettings: (()=>void)|undefined
 function openSettings(section?:SettingsSection) {
   if(!screen.ready)return
@@ -55,6 +57,11 @@ function extra(kind:string) {
 watch(()=>route.params.page,(v)=>{if(screen.ready){const page=typeof v==='string'&&views.has(v)?v:'memo';if(screen.view!==page)window.App.app.switchView(page)}})
 onMounted(async()=>{
   if(!host.value)return
+  if(syncPreview&&!validSyncPreviewLocation()){
+    screen.failed='测试版本仅允许在独立 HTTPS IP 测试页面打开，已阻止读取本机记录。'
+    screen.phase='error'
+    return
+  }
   await router.isReady()
   const requestedPage=String(route.params.page||'memo')
   host.value.innerHTML=legacyHTML
@@ -79,6 +86,7 @@ onBeforeUnmount(()=>disposeSettings?.())
         <q-btn v-if="screen.ready && screen.view==='timeline'" id="timeline-return-now" flat dense no-caps label="回到现在" @click="returnNow" />
         <q-btn flat dense no-caps label="设置" aria-label="设置与完整备份" :disable="!screen.ready" @click="openSettings()" />
       </q-toolbar>
+      <div v-if="syncPreview" class="q-px-md q-py-xs bg-amber-2 text-brown-10 text-weight-medium" role="status">同步测试环境 · 仅使用测试记录，请勿导入真实备份</div>
       <div ref="stats" class="shell-stats legacy-host" />
       <div class="shell-save-status" :data-state="screen.phase">
         <span class="shell-save-message" role="status">{{screen.storage}}</span>
@@ -88,7 +96,7 @@ onBeforeUnmount(()=>disposeSettings?.())
     </q-header>
     <q-page-container>
       <div v-if="!screen.ready&&!screen.failed" class="app-loading" role="status"><q-spinner color="primary" size="32px" /><p>正在读取本机记录…</p></div>
-      <q-banner v-if="screen.failed" class="boot-error"><p>启动未完成，原有记录未清除。</p><p>{{screen.failed}}</p><a href="./recovery.html">导出记录或打开恢复入口</a></q-banner>
+      <q-banner v-if="screen.failed" class="boot-error"><p>启动未完成，原有记录未清除。</p><p>{{screen.failed}}</p><a v-if="!syncPreview||validSyncPreviewLocation()" href="./recovery.html">导出记录或打开恢复入口</a></q-banner>
       <div ref="host" class="legacy-host" :class="{'framework-not-ready':!screen.ready}" />
     </q-page-container>
     <q-footer bordered class="app-bottom-nav">

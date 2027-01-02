@@ -3,20 +3,49 @@
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),os=require('node:os'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(process.env.FOCUS_TEST_ROOT||'dist/spa'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'focus-sync-test-'));
 const token='local_browser_test_token_abcdefghijklmnopqrstuvwxyz',photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK0sAAAAASUVORK5CYII=';
-const server=http.createServer((req,res)=>{const name=new URL(req.url,'http://localhost').pathname,file=path.resolve(root,'.'+(name==='/'?'/index.html':name));if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}fs.readFile(file,(e,b)=>{if(e){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)]||'text/html');res.end(b);});});
+const preview=process.env.FOCUS_TEST_PREVIEW==='1';
+function serve(req,res){
+  let name=new URL(req.url,'http://localhost').pathname;
+  if(preview&&name.startsWith('/v1/')){
+    const upstream=http.request({host:'127.0.0.1',port:8787,path:req.url,method:req.method,headers:req.headers},r=>{res.writeHead(r.statusCode,r.headers);r.pipe(res)});
+    upstream.on('error',()=>res.writeHead(502).end());req.pipe(upstream);return;
+  }
+  if(preview){
+    if(name.startsWith('/wrong/'))name=name.slice('/wrong'.length); // Verify wrong-location startup guard.
+    else if(name.startsWith('/client-test/'))name=name.slice('/client-test'.length);
+    else{res.writeHead(404).end();return;}
+  }
+  const file=path.resolve(root,'.'+(name==='/'?'/index.html':name));
+  if(!file.startsWith(root+path.sep)){res.writeHead(403).end();return;}
+  fs.readFile(file,(e,b)=>{if(e){res.writeHead(404).end();return;}res.setHeader('Content-Type',({'.js':'text/javascript','.css':'text/css','.json':'application/json','.svg':'image/svg+xml','.woff2':'font/woff2'})[path.extname(file)]||'text/html');res.end(b);});
+}
+let server;
+if(preview){
+  const key=path.join(dir,'key.pem'),cert=path.join(dir,'cert.pem');
+  require('node:child_process').execFileSync('openssl',['req','-x509','-newkey','rsa:2048','-nodes','-days','1','-subj','/CN=127.0.0.1','-addext','subjectAltName=IP:127.0.0.1','-keyout',key,'-out',cert],{stdio:'ignore'});
+  server=require('node:https').createServer({key:fs.readFileSync(key),cert:fs.readFileSync(cert)},serve);
+}else server=http.createServer(serve);
 const pause=ms=>new Promise(r=>setTimeout(r,ms));
 (async()=>{
  await new Promise(r=>server.listen(0,'127.0.0.1',r));
- const base='http://127.0.0.1:'+server.address().port;
- const service=spawn('python3',['sync-server/server.py'],{env:{...process.env,FOCUS_SYNC_TOKEN:token,FOCUS_SYNC_ORIGINS:base,FOCUS_SYNC_DB:path.join(dir,'test.sqlite3'),FOCUS_SYNC_BIND:'127.0.0.1',FOCUS_SYNC_PORT:'8787'},stdio:['ignore','ignore','inherit']});
+ const webOrigin=(preview?'https':'http')+'://127.0.0.1:'+server.address().port,base=webOrigin+(preview?'/client-test':'');
+ const service=spawn('python3',['sync-server/server.py'],{env:{...process.env,FOCUS_SYNC_TOKEN:token,FOCUS_SYNC_ORIGINS:webOrigin,FOCUS_SYNC_DB:path.join(dir,'test.sqlite3'),FOCUS_SYNC_BIND:'127.0.0.1',FOCUS_SYNC_PORT:'8787'},stdio:['ignore','ignore','inherit']});
  const api='http://127.0.0.1:8787',auth={Authorization:'Bearer '+token};
  let browser;
  try{
   for(let i=0;i<50;i++){try{if((await fetch(api+'/healthz')).ok)break;}catch{}await pause(100)}
   browser=await chromium.launch({headless:true,...(process.env.FOCUS_CHROMIUM?{executablePath:process.env.FOCUS_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
-  const contexts=await Promise.all([1280,390].map(width=>browser.newContext({viewport:{width,height:844},serviceWorkers:'block',timezoneId:'Asia/Shanghai',acceptDownloads:true})));
+  const contexts=await Promise.all([1280,390].map(width=>browser.newContext({viewport:{width,height:844},serviceWorkers:'block',timezoneId:'Asia/Shanghai',acceptDownloads:true,ignoreHTTPSErrors:preview})));
   const pages=await Promise.all(contexts.map(async c=>{const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.error('PAGE ERROR',e.message));await p.clock.setFixedTime(new Date('2026-12-29T12:00:00+08:00'));await p.goto(base+'/#/settings');await p.waitForFunction(()=>window.App?.app?.ready);await p.locator('#sync-token').waitFor({state:'visible'});return p}));
   const [a,b]=pages;
+  if(preview){
+    assert(await a.getByText('同步测试环境 · 仅使用测试记录，请勿导入真实备份').isVisible());
+    const wrong=await contexts[0].newPage();
+    await wrong.goto(webOrigin+'/wrong/');
+    await wrong.getByText('测试版本仅允许在独立 HTTPS IP 测试页面打开，已阻止读取本机记录。').waitFor({state:'visible'});
+    assert.equal(await wrong.evaluate(()=>Boolean(window.App?.app?.ready)),false);
+    await wrong.close();
+  }
   await a.evaluate(async photo=>{
     const s=App.store,d=s.data();d.settings.aiKey='local-only-A';d.settings.theme='dark';
     d.queue.push({id:'sync-task-a',text:'同步测试任务',points:5,createdAt:'2026-12-29T00:00:00Z'});

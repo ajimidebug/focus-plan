@@ -1,7 +1,9 @@
 import {makeSnapshot,validateSnapshot,mergeLocalSettings,stable,hash,bytes,describe,hasActive,validMeta,maxBytes,historyLimit} from './sync-core.mjs'
 import {planSnapshotSync} from './sync-plan.mjs'
 const A=()=>window.App
-const origin=()=>document.querySelector('meta[name="focus-sync-origin"]')?.getAttribute('content')||''
+export const isSyncPreview=()=>document.querySelector('meta[name="focus-sync-preview"]')?.content==='1'
+export const validSyncPreviewLocation=()=>location.protocol==='https:'&&/^\d{1,3}(?:\.\d{1,3}){3}$/.test(location.hostname)&&location.pathname.startsWith('/client-test/')
+const origin=()=>isSyncPreview()?(validSyncPreviewLocation()?location.origin:''):(document.querySelector('meta[name="focus-sync-origin"]')?.getAttribute('content')||'')
 const validToken=t=>/^[A-Za-z0-9_-]{32,256}$/.test(t)
 const byteLabel=n=>n<1048576?(n/1024).toFixed(1)+' KB':(n/1048576).toFixed(1)+' MB'
 const summary=d=>'日记录 '+d.days+' · 积分流水 '+d.ledger+' · 图片 '+d.photos
