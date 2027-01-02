@@ -23,7 +23,7 @@ jobs:
           node-version: '22'
           cache: npm
       - run: npm ci --no-audit --no-fund
-      - run: npm run check && npm run typecheck && npm test
+      - run: npm run verify
       - run: python3 -m unittest discover -s sync-server -p 'test_*.py' -q
       - name: Build and validate isolated HTTPS preview
         run: |
