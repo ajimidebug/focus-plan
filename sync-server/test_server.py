@@ -104,6 +104,23 @@ class SyncTest(unittest.TestCase):
             self.assertEqual(self.put(json.dumps(x).encode(),rev)[0],400)
         self.assertEqual(self.state()["current"]["rev"],rev)
 
+    def test_retired_rest_archive_is_preserved_without_active_timer(self):
+        self.assertTrue(json.loads(self.call("GET","/healthz",auth=False)[2])["legacyRestArchive"])
+        self.assertTrue(self.state()["legacyRestArchive"])
+        x=json.loads(payload())
+        archive={"version":1,"intervals":[{"id":"open-old","startedAt":100,"pausedSessionId":"old-task"},
+                    {"id":"closed-old","startedAt":200,"endedAt":300,"pausedSessionId":None,"resumedTitle":"old task"}]}
+        x["data"]["memoRest"]=archive
+        raw=json.dumps(x,separators=(",",":")).encode()
+        status,_,out=self.put(raw);self.assertEqual(status,201)
+        rev=json.loads(out)["current"]["rev"]
+        self.assertEqual(self.call("GET","/v1/snapshot",headers={"If-Match":'"'+rev+'"'})[2],raw)
+        for invalid in (None, {"version":2,"intervals":[]}, {"version":1,"intervals":[{"id":"bad","startedAt":True}]},
+                        {"version":1,"intervals":[{"id":"bad","startedAt":20,"endedAt":10}]}):
+            x["data"]["memoRest"]=invalid
+            self.assertEqual(self.put(json.dumps(x).encode(),rev)[0],400)
+            self.assertEqual(self.state()["current"]["rev"],rev)
+
     def test_persistence_and_retention(self):
         self.put(payload())
         workspace=self.state()["workspace"]

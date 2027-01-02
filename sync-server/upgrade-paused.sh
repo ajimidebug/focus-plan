@@ -34,7 +34,7 @@ ready(){
     current="$(dc ps -q sync)"
     if [[ -n "$current" ]] && [[ "$(docker inspect --format '{{range .Mounts}}{{if eq .Destination "/data"}}{{.Name}}{{end}}{{end}}' "$current")" == focus-plan-sync_data ]] &&
        [[ "$(read_workspace "$current" 2>/dev/null)" == "$workspace" ]] &&
-       public_health 2>/dev/null | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x.get("ok") is True and x.get("pausedSessions") is True' 2>/dev/null; then
+       public_health 2>/dev/null | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x.get("ok") is True and x.get("pausedSessions") is True and x.get("legacyRestArchive") is True' 2>/dev/null; then
       return 0
     fi
     sleep 3
@@ -43,8 +43,8 @@ ready(){
 }
 workspace="$(read_workspace "$running")"
 [[ "$workspace" =~ ^[a-f0-9]{32}$ ]] || die "Cannot verify original workspace with original credential"
-if public_health | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x.get("ok") is True and x.get("pausedSessions") is True' 2>/dev/null; then
-  echo "Paused-session support already active; original credential and workspace verified"
+if public_health | python3 -c 'import json,sys; x=json.load(sys.stdin); assert x.get("ok") is True and x.get("pausedSessions") is True and x.get("legacyRestArchive") is True' 2>/dev/null; then
+  echo "Paused-session and legacy-rest support already active; original credential and workspace verified"
   exit 0
 fi
 stamp="$(date -u +%Y%m%dT%H%M%SZ)-$$"
@@ -58,7 +58,7 @@ printf 'FROM %s\nCOPY --chown=10001:10001 server.py schema.json /app/\n' "$backu
 # The source image is already local; use the local classic image builder.
 # No package installation, external network access or registry pulls.
 DOCKER_BUILDKIT=0 docker build --network=none --pull=false -t "$candidate" "$context"
-docker run --rm --network none --entrypoint python "$candidate" -c 'import json,server; x={"format":1,"photos":{},"data":{"version":1,"settings":{},"days":{},"ledger":[],"memoSchedule":{"sessions":[{"status":"paused","chunks":[{"start":1,"end":2}]}]}}}; server.validate_snapshot(json.dumps(x).encode()); x["data"]["memoSchedule"]["sessions"][0]["status"]="running"; exec("try:\n server.validate_snapshot(json.dumps(x).encode())\nexcept ValueError: pass\nelse: raise AssertionError(\"running accepted\")")'
+docker run --rm --network none --entrypoint python "$candidate" -c 'import json,server; x={"format":1,"photos":{},"data":{"version":1,"settings":{},"days":{},"ledger":[],"memoRest":{"version":1,"intervals":[{"id":"old","startedAt":1}]},"memoSchedule":{"sessions":[{"status":"paused","chunks":[{"start":1,"end":2}]}]}}}; server.validate_snapshot(json.dumps(x).encode()); x["data"]["memoSchedule"]["sessions"][0]["status"]="running"; exec("try:\n server.validate_snapshot(json.dumps(x).encode())\nexcept ValueError: pass\nelse: raise AssertionError(\"running accepted\")")'
 # SQLite's online backup avoids copying a live WAL database as ordinary files.
 # Keep it inside the existing protected production data volume.
 docker exec -i "$running" python - "$stamp" <<'PY'
@@ -78,7 +78,7 @@ PY
 docker tag "$candidate" "$tag"
 if dc up -d --no-build --pull never --no-deps --force-recreate sync && ready &&
    [[ "$(sha256sum .env)" == "$original_env" ]]; then
-  echo "Paused-session upgrade successful; existing token, workspace, volume and TLS preserved"
+  echo "Sync compatibility upgrade successful (paused sessions and legacy rest); existing token, workspace, volume and TLS preserved"
 else
   echo "Upgrade verification failed; restoring original image" >&2
   docker tag "$backup_tag" "$tag"

@@ -34,3 +34,15 @@ test('remembered credential is device and endpoint scoped and removable',async()
  const c=await import('../src/services/sync-credential.mjs'),m=new Map(),storage={getItem:k=>m.get(k)||null,setItem:(k,v)=>m.set(k,v),removeItem:k=>m.delete(k)};
  const token='test_only_abcdefghijklmnopqrstuvwxyz123456',origin='https://example.test';assert.equal(c.rememberedToken(storage,origin),'');assert(c.rememberToken(storage,origin,token));assert.equal(c.rememberedToken(storage,origin),token);assert.equal(c.rememberedToken(storage,'https://other.test'),'');assert(!c.rememberToken(storage,origin,'bad'));assert.equal(c.rememberedToken(storage,origin),token);assert(c.forgetToken(storage,origin));assert.equal(c.rememberedToken(storage,origin),'');
 });
+
+test('retired memoRest history synchronizes without altering open historical intervals or starting a timer',async()=>{
+ const c=await core(),data=d(),archive={version:1,intervals:[{id:'old-open',startedAt:100,pausedSessionId:'old-task'},{id:'old-ended',startedAt:200,endedAt:300,pausedSessionId:null,resumedTitle:'旧任务'}]};
+ data.memoRest=archive;
+ const doc=c.makeSnapshot(data,p);
+ assert(!c.hasActive(data));assert.deepEqual(doc.data.memoRest,archive);
+ assert.deepEqual(c.mergeLocalSettings(doc,d()).memoRest,archive);
+ assert.equal('endedAt' in doc.data.memoRest.intervals[0],false);
+ for(const malformed of [null,{version:2,intervals:[]},{version:1,intervals:[{id:'bad',startedAt:true}]},{version:1,intervals:[{id:'bad',startedAt:20,endedAt:10}]}]){
+  assert.throws(()=>c.makeSnapshot({...data,memoRest:malformed},p),/旧版休息历史结构异常/);
+ }
+});

@@ -36,6 +36,23 @@ def validate_snapshot(raw):
         not isinstance(data.get("days"), dict) or not isinstance(data.get("ledger"), list) or
         not isinstance(data.get("settings"), dict) or set(data["settings"]) - set(SCHEMA["settingsKeys"])):
         raise ValueError("unsupported data")
+    # 170.6 archival rest intervals are not live timers in the current app.
+    # Preserve optional missing/null end timestamps rather than inventing them.
+    if "memoRest" in data:
+        archive = data["memoRest"]
+        if (not isinstance(archive, dict) or type(archive.get("version")) is not int or
+            archive["version"] != 1 or not isinstance(archive.get("intervals"), list)):
+            raise ValueError("invalid legacy rest archive")
+        def finite(x):
+            return type(x) in (int, float) and math.isfinite(x)
+        for entry in archive["intervals"]:
+            if (not isinstance(entry, dict) or not isinstance(entry.get("id"), str) or not entry["id"] or
+                not finite(entry.get("startedAt")) or
+                (entry.get("endedAt") is not None and
+                 (not finite(entry["endedAt"]) or entry["endedAt"] < entry["startedAt"])) or
+                any(entry.get(k) is not None and not isinstance(entry[k], str)
+                    for k in ("pausedSessionId", "resumedTitle"))):
+                raise ValueError("invalid legacy rest interval")
     for ident, photo in photos.items():
         if not isinstance(photo, str) or not PHOTO.fullmatch(photo):
             raise ValueError("invalid photo")
@@ -162,14 +179,14 @@ class Handler(BaseHTTPRequestHandler):
              "Access-Control-Max-Age":"600"})
     def do_GET(self):
         if self.path == "/healthz":
-            if self.allowed(False): self.reply(200, {"ok":True,"pausedSessions":True})
+            if self.allowed(False): self.reply(200, {"ok":True,"pausedSessions":True,"legacyRestArchive":True})
             return
         if not self.allowed():
             return
         with closing(connect(self.server.db_path)) as db:
             if self.path == "/v1/state":
                 self.reply(200, {"protocol":1,"workspace":db.execute("SELECT id FROM workspace").fetchone()[0],
-                               "current":info(latest(db)),"maxBytes":SCHEMA["maxBytes"],"pausedSessions":True})
+                               "current":info(latest(db)),"maxBytes":SCHEMA["maxBytes"],"pausedSessions":True,"legacyRestArchive":True})
             elif self.path == "/v1/history":
                 rows = db.execute("SELECT rev,sha,created,size FROM snapshots ORDER BY seq DESC").fetchall()
                 self.reply(200, {"history":[info(row) for row in rows]})

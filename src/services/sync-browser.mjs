@@ -95,6 +95,10 @@ async function state(token){
   if(result.protocol!==1||!/^[0-9a-f]{32}$/.test(result.workspace)||!(result.current===null||validMeta(result.current)))throw Error('服务器响应版本不兼容')
   return result
 }
+function assertServerCapabilities(data,remote){
+  if(hasPaused(data)&&remote.pausedSessions!==true)throw Error('服务器尚未支持暂停计时同步，请先升级同步服务')
+  if(data.memoRest!==undefined&&remote.legacyRestArchive!==true)throw Error('服务器尚未支持旧版休息历史同步，请先升级同步服务')
+}
 async function readSnapshot(token,meta,history=false){
   const r=await request(token,history?'/v1/history/'+meta.rev:'/v1/snapshot',{headers:{'If-Match':'"'+meta.rev+'"'}})
   if(r.etag!=='"'+meta.rev+'"'||bytes(r.text)!==meta.size||await hash(r.text)!==meta.sha)throw Error('云端快照完整性校验失败')
@@ -158,7 +162,7 @@ export function installSyncSettings(){
   function clearPreview(){preview=null;details.hidden=true;history.replaceChildren();refreshButtons()}
   async function check(){
     const remote=await authenticatedState(), localSnapshot=await capture()
-    if(hasPaused(localSnapshot.doc.data)&&remote.pausedSessions!==true)throw Error('服务器尚未支持暂停计时同步，请先升级同步服务')
+    assertServerCapabilities(localSnapshot.doc.data,remote)
     const saved=await A().store.syncRead('base'),base=saved?.origin===origin()&&saved.workspace===remote.workspace?saved:null
     let action=planSnapshotSync({local:localSnapshot.sha,remote:remote.current?.rev||null,base:base?{local:base.local,remote:base.remote}:null}).action
     if(remote.current?.sha===localSnapshot.sha){
@@ -177,7 +181,7 @@ export function installSyncSettings(){
     const now=await capture()
     if(now.sha!==preview.local.sha)throw Error('检查后本机记录发生变化，请重新检查')
     const remote=await authenticatedState()
-    if(hasPaused(now.doc.data)&&remote.pausedSessions!==true)throw Error('服务器尚未支持暂停计时同步，请先升级同步服务')
+    assertServerCapabilities(now.doc.data,remote)
     if(remote.workspace!==preview.remote.workspace||remote.current?.rev!==preview.remote.current?.rev)throw Error('检查后云端已改变，请重新检查')
     return {now,remote}
   }

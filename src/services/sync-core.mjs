@@ -72,10 +72,20 @@ export function makeSnapshot(data,photos){
   validateSnapshot(result)
   return result
 }
+// 170.6 stored rest intervals; 170.7 retired the rest timer and kept this
+// archive untouched. An absent end is historical, not a currently active rest.
+function validRestArchive(x){
+  return object(x)&&x.version===1&&Array.isArray(x.intervals)&&x.intervals.every(i=>
+    object(i)&&typeof i.id==='string'&&!!i.id&&Number.isFinite(i.startedAt)&&
+    (i.endedAt==null||Number.isFinite(i.endedAt)&&i.endedAt>=i.startedAt)&&
+    (i.pausedSessionId==null||typeof i.pausedSessionId==='string')&&
+    (i.resumedTitle==null||typeof i.resumedTitle==='string'))
+}
 export function validateSnapshot(doc){
   if(!object(doc)||Object.keys(doc).sort().join(',')!=='data,format,photos'||doc.format!==1||!object(doc.data)||!object(doc.photos))throw Error('同步数据结构不受支持')
   const d=doc.data
   if(d.version!==1||!object(d.days)||!object(d.settings)||!Array.isArray(d.ledger)||Object.keys(d).some(k=>!cloudKeys.has(k))||Object.keys(d.settings).some(k=>!settingKeys.has(k)))throw Error('同步数据版本或字段不受支持')
+  if(d.memoRest!==undefined&&!validRestArchive(d.memoRest))throw Error('旧版休息历史结构异常，请先备份并核对')
   if(hasActive(d))throw Error('云端包含运行中的计时或异常未闭合时段，暂不能恢复')
   const required=refs(d)
   for(const id of required)if(typeof doc.photos[id]!=='string'||!photoPattern.test(doc.photos[id]))throw Error('同步数据缺少有效图片')
