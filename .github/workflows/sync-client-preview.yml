@@ -12,6 +12,9 @@ jobs:
     if: github.ref == 'refs/heads/sync/client-preview'
     runs-on: ubuntu-24.04
     container: mcr.microsoft.com/playwright:v1.57.0-noble
+    defaults:
+      run:
+        shell: bash
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
