@@ -18,7 +18,6 @@
       document.documentElement.style.setProperty('--app-visible-height', (normalScale && viewport ? viewport.height : window.innerHeight) + 'px');
       document.documentElement.style.setProperty('--app-visible-top', (normalScale && viewport ? viewport.offsetTop : 0) + 'px');
       const height = nav.getBoundingClientRect().height;
-      if (header) document.body.style.setProperty('--wide-header-height', Math.ceil(header.getBoundingClientRect().height) + 'px');
       document.body.style.setProperty('--app-nav-room', height + inset + 16 + 'px');
       // Repair stale horizontal offsets after a resize / an old version update.
       // Local component scrollers are intentionally unaffected.
@@ -29,6 +28,16 @@
   viewport?.addEventListener('scroll', layout, { passive: true });
   window.addEventListener('resize', layout, { passive: true });
   window.addEventListener('pageshow', layout, { passive: true });
-  if (window.ResizeObserver) { const observer = new ResizeObserver(layout); observer.observe(nav); if(header) observer.observe(header); }
+  // Header reflows only affect the wide record panel. They must not refresh
+  // the navigation or keyboard viewport state during a dialog transition.
+  function measureHeader() {
+    if (header) document.body.style.setProperty('--wide-header-height', Math.ceil(header.getBoundingClientRect().height) + 'px');
+  }
+  if (header) {
+    measureHeader();
+    if (window.ResizeObserver) new ResizeObserver(measureHeader).observe(header);
+    else window.addEventListener('resize', measureHeader, { passive: true });
+  }
+  if (window.ResizeObserver) new ResizeObserver(layout).observe(nav);
   layout();
 })();
