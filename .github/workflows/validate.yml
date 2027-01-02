@@ -24,6 +24,10 @@ jobs:
           cache: npm
       - run: npm ci --no-audit --no-fund
       - run: npm run verify
+        env:
+          FOCUS_SYNC_ORIGIN: https://8.135.51.142
+          EXPECTED_SYNC_ORIGIN: https://8.135.51.142
+      - run: python3 -m unittest discover -s sync-server -p 'test_*.py' -q
       - run: node scripts/release-bundle.mjs create
       - uses: actions/upload-artifact@v4
         with:
@@ -57,6 +61,11 @@ jobs:
           EXPECTED_RUN: ${{ github.run_id }}
       - run: mkdir -p dist && cp -a .release/candidate/site dist/spa
       - run: node scripts/test-browser.mjs ${{ matrix.group }}
+      - name: Exercise the exact production candidate against an isolated synthetic database
+        if: matrix.group == 'C'
+        env:
+          FOCUS_TEST_PRODUCTION_ORIGIN: https://8.135.51.142
+        run: node test/sync-manual.integration.cjs
       - name: Confirm tests used the unchanged candidate
         run: node scripts/check-tested-bundle.mjs
       - uses: actions/upload-artifact@v4

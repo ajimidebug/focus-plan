@@ -27,6 +27,7 @@ export function verifyRelease(directory, expected = {}) {
   const preview=entryHTML.includes('<meta name="focus-sync-preview" content="1">');
   assert.equal(preview,expected.preview===true,'Test-only preview must never be published as a release');
   const syncOrigin=entryHTML.match(/<meta name="focus-sync-origin" content="([^"]+)">/)?.[1];
+  if(expected.syncOrigin)assert.equal(syncOrigin,expected.syncOrigin,'Required synchronization origin missing or changed');
   if(syncOrigin){
     const url=new URL(syncOrigin);
     assert(url.protocol==='https:'&&url.origin===syncOrigin,'Loopback/test synchronization builds cannot be published');
@@ -39,6 +40,6 @@ export function verifyRelease(directory, expected = {}) {
   return metadata;
 }
 if (process.argv[1] && path.resolve(process.argv[1]) === fileURLToPath(import.meta.url)) {
-  const metadata = verifyRelease(process.argv[2] || 'dist/spa', { sha: process.env.EXPECTED_SHA, version: process.env.EXPECTED_VERSION });
+  const metadata = verifyRelease(process.argv[2] || 'dist/spa', { sha: process.env.EXPECTED_SHA, version: process.env.EXPECTED_VERSION, syncOrigin: process.env.EXPECTED_SYNC_ORIGIN });
   console.log(`Verified ${metadata.id} (${metadata.sourceCommit.slice(0, 7)}): ${metadata.assets.length} assets.`);
 }

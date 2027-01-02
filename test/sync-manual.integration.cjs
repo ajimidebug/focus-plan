@@ -1,9 +1,15 @@
 'use strict';
-// Requires an explicitly loopback-configured test build. Never use real data.
+// Test a loopback/preview build or the exact release candidate with all sync requests intercepted. Never use real data.
 const {chromium}=require('playwright'),fs=require('node:fs'),path=require('node:path'),http=require('node:http'),os=require('node:os'),{spawn}=require('node:child_process'),assert=require('node:assert/strict');
 const root=path.resolve(process.env.FOCUS_TEST_ROOT||'dist/spa'),dir=fs.mkdtempSync(path.join(os.tmpdir(),'focus-sync-test-'));
 const token='local_browser_test_token_abcdefghijklmnopqrstuvwxyz',photo='data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAwMCAO+aK0sAAAAASUVORK5CYII=';
-const preview=process.env.FOCUS_TEST_PREVIEW==='1';
+const preview=process.env.FOCUS_TEST_PREVIEW==='1',production=process.env.FOCUS_TEST_PRODUCTION_ORIGIN;
+if(production){
+  assert(!preview && new URL(production).origin===production && new URL(production).protocol==='https:');
+  const html=fs.readFileSync(path.join(root,'index.html'),'utf8');
+  assert(html.includes('<meta name="focus-sync-origin" content="'+production+'">'),'Expected exact candidate sync endpoint');
+  assert(!html.includes('<meta name="focus-sync-preview" content="1">'));
+}
 function serve(req,res){
   let name=new URL(req.url,'http://localhost').pathname;
   if(preview&&name.startsWith('/v1/')){
@@ -36,8 +42,20 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   for(let i=0;i<50;i++){try{if((await fetch(api+'/healthz')).ok)break;}catch{}await pause(100)}
   browser=await chromium.launch({headless:true,...(process.env.FOCUS_CHROMIUM?{executablePath:process.env.FOCUS_CHROMIUM,args:['--no-sandbox','--disable-dev-shm-usage']}:{})});
   const contexts=await Promise.all([1280,390].map(width=>browser.newContext({viewport:{width,height:844},serviceWorkers:'block',timezoneId:'Asia/Shanghai',acceptDownloads:true,ignoreHTTPSErrors:preview})));
+  // Install routing before any page loads: synthetic credentials and fixtures
+  // never reach the production host. Retain real API responses from local SQLite.
+  let intercepted=0;
+  if(production)for(const c of contexts)await c.route(production+'/**',async route=>{
+    const req=route.request(),url=new URL(req.url()),headers={'Origin':webOrigin};
+    assert(url.pathname.startsWith('/v1/'),'Unexpected sync endpoint');
+    for(const [k,v] of Object.entries(await req.allHeaders()))if(['authorization','content-type','if-match','if-none-match','access-control-request-method','access-control-request-headers'].includes(k))headers[k]=v;
+    const response=await fetch(api+url.pathname+url.search,{method:req.method(),headers,...(req.postDataBuffer()?{body:req.postDataBuffer()}:{}),redirect:'error'});
+    intercepted++;
+    await route.fulfill({status:response.status,headers:Object.fromEntries(response.headers),body:Buffer.from(await response.arrayBuffer())});
+  });
   const pages=await Promise.all(contexts.map(async c=>{const p=await c.newPage();p.on('dialog',d=>d.accept());p.on('pageerror',e=>console.error('PAGE ERROR',e.message));await p.clock.setFixedTime(new Date('2026-12-29T12:00:00+08:00'));await p.goto(base+'/#/settings');await p.waitForFunction(()=>window.App?.app?.ready);await p.locator('#sync-token').waitFor({state:'visible'});return p}));
   const [a,b]=pages;
+  if(production)assert.equal(intercepted,0,'No remote requests before user action');
   if(preview){
     assert(await a.getByText('同步测试环境 · 仅使用测试记录，请勿导入真实备份').isVisible());
     const wrong=await contexts[0].newPage();
@@ -91,6 +109,7 @@ const pause=ms=>new Promise(r=>setTimeout(r,ms));
   await b.evaluate(async()=>{App.store.data().queue.push({id:'new-after-preview',text:'later',points:1});await App.store.save()});
   await cmd(b,'upload');await status(b,/检查后本机记录发生变化/);
   assert(await b.evaluate(()=>App.store.data().queue.some(x=>x.id==='new-after-preview')));
+  if(production)assert(intercepted>0,'Candidate API requests were intercepted');
   console.log('Two isolated browser devices: auth, upload, download, picture, local-only settings, recovery backup, conflict, history and stale preview passed.');
  }finally{await browser?.close();service.kill();await new Promise(r=>server.close(r));fs.rmSync(dir,{recursive:true,force:true})}
 })().catch(e=>{console.error(e);process.exitCode=1});

@@ -99,7 +99,13 @@ for(const width of [320,390,1280]){
  assert.equal(await page.locator('#more-pages .more-grid button').count(),18);
  await page.locator('#more-pages').getByRole('button',{name:'数据与同步',exact:true}).click();
  await page.waitForFunction(()=>document.body.dataset.view==='settings');
- assert(await page.getByText('仅本机保存',{exact:true}).isVisible());
+ const syncOrigin=await page.evaluate(()=>document.querySelector('meta[name=focus-sync-origin]')?.content||null);
+ assert(await page.getByText(syncOrigin?'手动同步 · 本地优先':'仅本机保存',{exact:true}).isVisible());
+ if(syncOrigin){
+   assert.equal(await page.locator('#sync-endpoint').textContent(),syncOrigin);
+   assert(await page.locator('#sync-token').isVisible());
+   assert.equal(await page.locator('[data-sync-command=test]').isEnabled(),false);
+ }
  for(const id of ['btn-export-json','btn-import-json','btn-export-csv','bk-box','settings-module-transfer']){
    assert(await page.locator('#'+id).isVisible(),id+' visible in data center');
  }

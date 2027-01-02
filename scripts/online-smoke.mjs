@@ -29,5 +29,15 @@ try{
   await choices.nth(3).check();
   assert(await choices.nth(3).isChecked());
  }
+ if(process.env.CHECK_SYNC_ORIGIN){
+  const expected=process.env.CHECK_SYNC_ORIGIN;
+  assert.equal(await page.evaluate(()=>document.querySelector('meta[name=focus-sync-origin]')?.content),expected);
+  assert.equal(await page.locator('meta[name=focus-sync-preview]').count(),0);
+  await page.locator('.shell-status-link').first().click();
+  await page.locator('#sync-token').waitFor({state:'visible'});
+  assert.equal(await page.locator('#sync-endpoint').textContent(),expected);
+  assert.equal(await page.locator('[data-sync-command=test]').isEnabled(),false);
+  assert.equal(await page.locator('#sync-token').inputValue(),'');
+ }
  assert.deepEqual(errors,[]);await context.close();console.log('Isolated online startup verified. Existing user sessions were not accessed.');
 }finally{await browser.close();}
