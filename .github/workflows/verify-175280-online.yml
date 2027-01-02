@@ -1,0 +1,75 @@
+name: Verify published 175.28.0 sync and archive
+on:
+  push:
+    branches: [verify/175.28.0-online]
+permissions:
+  contents: read
+  actions: read
+env:
+  SOURCE_SHA: 1fe5d74d304aec649e00353193f5369226363816
+  VALIDATION_RUN: '53237768495'
+  SITE_URL: https://ajimidebug.github.io/focus-plan/
+jobs:
+  sync-online:
+    runs-on: ubuntu-24.04
+    container: mcr.microsoft.com/playwright:v1.57.0-noble
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: npm
+      - run: npm ci --no-audit --no-fund
+      - name: Check live release and sync entry in a fresh browser without a task modal
+        env:
+          EXPECTED_SHA: ${{ env.SOURCE_SHA }}
+          CHECK_SYNC_ORIGIN: https://8.135.51.142
+        run: node scripts/online-smoke.mjs
+  archive:
+    needs: sync-online
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    permissions:
+      contents: write
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: ${{ env.SOURCE_SHA }}
+          persist-credentials: false
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+      - name: Check validation provenance and confirmed deployment
+        env:
+          GH_TOKEN: ${{ github.token }}
+        shell: bash
+        run: |
+          set -euo pipefail
+          test "$(gh api "repos/$GITHUB_REPOSITORY/branches/main" --jq '.commit.sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN" --jq '.head_sha')" = "$SOURCE_SHA"
+          test "$(gh api "repos/$GITHUB_REPOSITORY/actions/runs/$VALIDATION_RUN" --jq '.conclusion')" = success
+          gh api "repos/$GITHUB_REPOSITORY/actions/runs/53238139627/jobs?per_page=100" | jq -e '[.jobs[] | select(.name=="stage" and .conclusion=="success")] | length == 1' >/dev/null
+      - uses: actions/download-artifact@v4
+        with:
+          name: candidate-spa
+          run-id: ${{ env.VALIDATION_RUN }}
+          github-token: ${{ github.token }}
+          path: .release/candidate
+      - name: Verify unchanged committed candidate and live assets
+        env:
+          EXPECTED_SHA: ${{ env.SOURCE_SHA }}
+          EXPECTED_RUN: ${{ env.VALIDATION_RUN }}
+        run: |
+          node scripts/release-bundle.mjs check
+          node scripts/verify-online.mjs "$SITE_URL"
+          node scripts/check-sync-production.mjs
+      - name: Archive exact deployed release without another website push
+        env:
+          EXPECTED_SHA: ${{ env.SOURCE_SHA }}
+          GITHUB_TOKEN: ${{ github.token }}
+        run: node scripts/archive-release.mjs save
